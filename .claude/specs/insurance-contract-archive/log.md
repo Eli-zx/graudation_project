@@ -112,6 +112,16 @@
 - 测试坑：pytest 辅助函数里 `policyholder or 默认值` 会把空 dict `{}` 误替换为默认客户，导致「非法空客户引用应 400」用例失准；改为 `is not None` 判断（属于测试代码问题，接口对 `{}` 与同时含 `customer_id`+客户字段的请求均返回 400 `VALIDATION_ERROR`）。
 - 验收：`tests/unit/test_policy_service.py` 7 passed、`tests/unit/test_catalog_service.py` 5 passed（登记成功/内联新客户加密+脱敏+摘要+跨保单复用不覆盖、8 类校验错误、重复编号先查与保存点冲突、详情/编号定位、修改规则含停用险种/日期倒置/保单锁定；险种 CRUD 与重复/校验、客户搜索参数校验与摘要匹配、find-or-create 规则与冲突上抛）；`tests/integration/test_policy_api.py` 4 passed（险种 API 与权限/审计、客户搜索脱敏与 403、保单登记/复用客户/编号定位/详情/错误场景/DB 密文校验、保单修改规则与审计）；`pytest tests/ -q` 271 passed；`ruff`、`mypy app`（58 files）通过。
 
+## T12 文件校验器与 MinIO 适配
+
+- 新增 `infrastructure/files/validator.py`：`UploadLike` Protocol、`ValidatedFile`（含 `cleanup()`）、`sanitize_filename(filename, file_ext)`、`stream_to_temp_and_validate(upload, max_bytes, *, temp_dir=None, chunk_size=1MB)`。流程：先 `validate_declared_mime` 校验扩展名与声明 MIME（非法类型不落盘）→ `tempfile.mkstemp` 建临时文件 → 按块 `await upload.read` 流式写入（写入经 `anyio.to_thread.run_sync`）、边读边累计字节并更新 SHA-256，超 `max_bytes` 立即抛 `FILE_TOO_LARGE(413)` → 线程池调用 `detect_file_type` 做内容校验（PDF/PNG/JPG 魔数、OFD ZIP+根 `OFD.xml`、空文件）→ 返回 `ValidatedFile`；任何异常/取消（`BaseException`）都 unlink 临时文件。
+- 文件名清洗：仅取最后一个 `/` 或 `\` 之后、去除控制字符（ord<32 或 127）、strip、截断 255 字符、空则回退 `unnamed.<ext>`。
+- 新增 `infrastructure/storage/minio_storage.py`：`MinioStorage`（实现 `Storage` 端口）：`ensure_bucket` 幂等建桶；`upload_file`/`download_to_file`/`remove_object`/`object_exists`/`iter_chunks` 全部 SDK 调用经 `anyio.to_thread.run_sync`；`stat_object` 的 `S3Error` code 为 `NoSuchKey`/`NoSuchObject` 时返回 False，其余错误与 `MinioException`/`OSError` 统一包装为 `InfrastructureError`；`iter_chunks` 用 `try/finally` 关闭并 `release_conn`。
+- MinIO 契约测试 `tests/integration/test_minio_storage.py`：从仓库根 `.env` 读取真实连接凭证（`MINIO_ENDPOINT`/`MINIO_ROOT_USER`/`MINIO_ROOT_PASSWORD`，不入库），使用独立测试桶 `insurance-archive-test`（由 `ensure_bucket()` 创建），对象 key 带 uuid 并在 finally 清理；缺 `.env` 时 `pytest.fail` 明确提示。
+- 测试坑：Python 原始字符串 `r"...\x00..."` 是 4 个普通字符而非 NUL 控制字符，控制字符清洗用例需用普通字符串 `"\\...\x00..."`。
+- 验收：`tests/unit/test_validator.py` 26 passed（PDF/PNG/JPG/OFD 成功校验与 SHA-256、3 字节分块读取内容与哈希一致、超限流式中止与临时文件清理、恰好上限通过、空文件、4 类伪造内容、4 类非法类型不落盘、流式路径文件名清洗与控制字符、8 组 `sanitize_filename`、255 截断）；`tests/integration/test_minio_storage.py` 4 passed（真实 MinIO 建桶幂等、上传/下载/分块读取/存在性/删除幂等、缺失对象抛 `InfrastructureError`、约 1MB 对象往返）；`pytest tests/ -q` 301 passed；`ruff`、`mypy app`（62 files）通过。
+
+
 
 
 

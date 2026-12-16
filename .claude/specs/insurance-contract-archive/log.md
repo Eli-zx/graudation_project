@@ -181,6 +181,18 @@
 - 阶段收尾：阶段 A（T1~T9）打 `stage-a` 标签、阶段 B（T10~T18）打 `stage-b` 标签，并将 `dev` 快进合并到 `main` 后推送。
 - 验收：`tests/integration/test_audit_api.py` 2 passed（默认倒序 `(created_at, id)` 与全字段/时间 Z/request_id、响应不含密码与 bcrypt 哈希；username 包含匹配、ghost 失败记录、action/resource_type/result 过滤、组合过滤、纯日期范围与边界、分页/空页/非法 page/page_size；401、claims 403、授予 audit:view 后同 token 立即 200、业务角色 403、user_create detail 精确断言、user_reset_password detail 为 None、总数一致）；`pytest tests/ -q` 423 passed；`ruff`、`mypy app`（80 files）通过。
 
+## T19 前端脚手架、请求封装与认证状态（阶段 C 开始）
+
+- 新建 `frontend/`：`package.json`（Vue 3.5 + Vite 6 + Element Plus 2.9 + Axios + Vue Router + Pinia + ECharts + dayjs；dev: Vitest 2 + @vue/test-utils + jsdom + ESLint 9 + eslint-plugin-vue + globals；scripts: dev/build/test/lint）、`vite.config.js`（`@` 别名、5173 端口、`/api` 代理到 `http://localhost:8000`）、`vitest.config.js`（jsdom、globals、`TZ=Asia/Shanghai`、`src/**/__tests__/**/*.spec.js`）、`eslint.config.js`（flat config + vue recommended，关闭 `vue/multi-word-component-names`）、`index.html`、`src/main.js`、`src/App.vue`（T19 为占位，T20 换为 router-view）。
+- `src/utils/constants.js`：`TOKEN_KEY='ica_token'`、`ARCHIVE_STATUS`（4 状态 label/tagType）、`FILE_CATEGORY`、`ID_TYPES`、`USER_STATUS`、`FILE_EXT`、`ARCHIVE_STATUS_ACTIONS`（按状态映射按钮与 `needReason`/`confirmText`，合法动作集合与后端 `domain/status_machine.py` 一致：pending_archive→[archive, return_correction, void]、pending_correction→[resubmit, void]、archived→[return_to_pending, void]、voided→[]；return_correction/return_to_pending/void 需原因）、`AUDIT_ACTIONS`（21 动作中文映射）、`AUDIT_RESOURCE_TYPES`、`AUDIT_RESULTS`、`CHART_COLORS`、`PAGE_SIZES`；均附 `*_OPTIONS` 下拉选项。
+- `src/utils/formatting.js`：`formatDateTime`（dayjs 本地时区 `YYYY-MM-DD HH:mm:ss`，空/非法回退 fallback）、`formatDate`、`formatFileSize`（<1024 KB 为 `x.x KB`，否则 `x.xx MB`，非法/非正数 `0.0 KB`）、`extractErrorMessage`。
+- `src/api/request.js`：`ApiError`（message/code/status/errors）；axios 实例 baseURL `/api/v1`、timeout 15s；请求拦截器从 localStorage 取 `ica_token` 加 `Authorization: Bearer`；响应拦截器：`responseType==='blob'` 返回完整 response，JSON 成功体解包 `data`；错误归一化（响应体解析、Blob 错误体通过 `text()` 或 `FileReader` 回退读取 JSON、无响应归 `NETWORK_ERROR`）；401 且非 `skipAuthRedirect` 调用 `setUnauthorizedHandler` 注册的处理器，423 调用 `setPasswordChangeRequiredHandler` 处理器；非 `silent` 时 `ElMessage.error(message)`；导出 `setUnauthorizedHandler`/`setPasswordChangeRequiredHandler`。
+- `src/api/auth.js`：`register`（silent）、`login`（`skipAuthRedirect + silent`）、`getMe`、`changePassword`（silent）。`src/stores/auth.js`（Pinia options store）：state token（初始读 localStorage）/user/roles/permissions/menus/loaded；getters `isLoggedIn`/`isAdmin`/`hasPermission`（admin 角色恒通过）；actions `applyProfile`/`login`/`fetchMe`/`changePassword`/`logout`（清除 state 与 localStorage）。
+- 安装：本机 npm registry 为 `registry.npmmirror.com`，`npm install` 成功（281 packages，出现 EBADENGINE 警告但不影响测试/构建）；`package-lock.json` 入库，`node_modules/` 与 `dist/` 被根 `.gitignore` 忽略。
+- 测试坑：jsdom 下 Blob 文本读取增加 `FileReader` 回退分支后，Blob 错误体 JSON 解析用例通过；App.vue 单行内容触发 eslint `vue/singleline-html-element-content-newline` 警告，改为多行模板后 lint 0 警告。
+- 验收：`cd frontend && npm test -- --run` → 4 个测试文件 33 passed（auth store 10：token 初始化/login 成功与强制改密标记/登录失败保持状态/admin 绕过/fetchMe 成功与失败/changePassword 成功与失败/登出清理；request 10：解包、Authorization 头、blob 响应、401 与 skipAuthRedirect、423、400 errors、silent、Blob 错误体、网络异常；constants 7：状态/类别/证件/用户状态/状态机按钮与后端一致/21 审计动作/配色分页；formatting 6：时间/日期/文件大小/错误消息）；`npm run lint` 无错误无警告；`npm run build` 成功（`dist` 产出，仅有 element-plus 全量引入导致的 chunk >500kB 提示，阶段收尾可优化）。
+
+
 
 
 

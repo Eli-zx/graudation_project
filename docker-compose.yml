@@ -60,6 +60,24 @@ services:
       "
     restart: "no"
 
+  mysql-init:
+    image: mysql:8.0
+    container_name: ica-mysql-init
+    depends_on:
+      mysql:
+        condition: service_healthy
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_USER: ${MYSQL_USER}
+    entrypoint: >
+      /bin/sh -c "
+      mysql -h mysql -uroot -p\"$$MYSQL_ROOT_PASSWORD\" -e \"
+      CREATE DATABASE IF NOT EXISTS insurance_archive_test CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;
+      GRANT ALL PRIVILEGES ON insurance_archive_test.* TO '${MYSQL_USER}'@'%';
+      FLUSH PRIVILEGES;\"
+      "
+    restart: "no"
+
 volumes:
   mysql_data:
   minio_data:

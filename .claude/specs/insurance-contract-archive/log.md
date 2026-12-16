@@ -14,3 +14,15 @@
 - `easyofd` 额外拉入 `onnxruntime`、`numpy`、`reportlab`、`pillow`、`pymupdf*` 等较重传递依赖，安装体积与耗时偏高，已在 risk 中记录。
 - mypy 不识别 pydantic-settings 无参构造 `Settings()`，在 `get_settings()` 处加定向 `# type: ignore[call-arg]`；测试中同理。
 - 验收：`uv run pytest tests/unit -v` 8 passed；`ruff check .` All checks passed；`mypy app` Success（4 files）；uvicorn 启动后 `GET /health` → `{"status":"ok"}`。
+
+## T2 数据模型与初始 Alembic 迁移
+
+- asyncmy 0.3.0 连接 MySQL 8 的 `caching_sha2_password`（非 TLS）报 2061「Public key retrieval is not allowed」：连接串需加 `allow_public_key_retrieval=true`；已更新 `.env.example`、本地 `.env`、Spec 3.3，并记录此参数仅本地开发用，生产应启用 TLS。
+- 本地 `.env` 已更新为带 `allow_public_key_retrieval=true` 的 DATABASE_URL（文件被 `.gitignore` 忽略，不入库）。
+- `docker-compose.yml` 新增一次性服务 `mysql-init`：等待 MySQL healthy 后创建 `insurance_archive_test` 并授权给业务账号（幂等），供集成测试使用。
+- Alembic 迁移使用异步引擎；`env.py` 每次新建 `Settings()`（环境变量 `DATABASE_URL` 优先于根 `.env`），集成测试通过环境变量把连接串切到 `insurance_archive_test`。
+- 自动生成的 `0001_initial.py` 的 `downgrade()` 原先逐条 `DROP INDEX`，MySQL 报 1553（外键依赖的索引不能先删）：改为按子表→父表顺序直接 `DROP TABLE`（索引随表删除）。
+- Alembic `env.py` 中 `Settings()` 无参构造同理加定向 `# type: ignore[call-arg]`。
+- 集成测试夹具：会话级执行 `alembic upgrade head`，每个用例前 `SET FOREIGN_KEY_CHECKS=0` 后 TRUNCATE 11 张业务表；测试库与开发库 `insurance_archive` 隔离。
+- 验收：对 `insurance_archive_test` 执行 `alembic upgrade head` 成功（11 表 + `alembic_version`）；`pytest tests/integration -v` 6 passed（含约束/索引/CHECK/列检查、`compare_metadata` 无差异、downgrade base → upgrade head）；`pytest tests/ -q` 14 passed；`ruff`、`mypy` 通过。
+

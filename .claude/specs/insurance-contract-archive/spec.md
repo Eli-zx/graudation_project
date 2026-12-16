@@ -97,7 +97,7 @@ Graduation_Project/
 | `MYSQL_ROOT_PASSWORD` | `change-me-root` | Compose MySQL root 密码 |
 | `MYSQL_DATABASE` | `insurance_archive` | 业务库名 |
 | `MYSQL_USER` / `MYSQL_PASSWORD` | `archive` / `change-me` | 业务库账号 |
-| `DATABASE_URL` | `mysql+asyncmy://archive:change-me@localhost:3306/insurance_archive?charset=utf8mb4` | 后端异步连接串（Alembic 亦使用异步引擎） |
+| `DATABASE_URL` | `mysql+asyncmy://archive:change-me@localhost:3306/insurance_archive?charset=utf8mb4&allow_public_key_retrieval=true` | 后端异步连接串（Alembic 亦使用异步引擎；本地非 TLS 连接 MySQL 8 `caching_sha2_password` 需 `allow_public_key_retrieval=true`，生产环境应改用 TLS） |
 | `MINIO_ROOT_USER` / `MINIO_ROOT_PASSWORD` | `minioadmin` / `change-me-minio` | MinIO 凭证 |
 | `MINIO_ENDPOINT` | `localhost:9000` | MinIO 地址（后端内部用） |
 | `MINIO_BUCKET` | `insurance-archive` | 存储桶 |

@@ -192,6 +192,16 @@
 - 测试坑：jsdom 下 Blob 文本读取增加 `FileReader` 回退分支后，Blob 错误体 JSON 解析用例通过；App.vue 单行内容触发 eslint `vue/singleline-html-element-content-newline` 警告，改为多行模板后 lint 0 警告。
 - 验收：`cd frontend && npm test -- --run` → 4 个测试文件 33 passed（auth store 10：token 初始化/login 成功与强制改密标记/登录失败保持状态/admin 绕过/fetchMe 成功与失败/changePassword 成功与失败/登出清理；request 10：解包、Authorization 头、blob 响应、401 与 skipAuthRedirect、423、400 errors、silent、Blob 错误体、网络异常；constants 7：状态/类别/证件/用户状态/状态机按钮与后端一致/21 审计动作/配色分页；formatting 6：时间/日期/文件大小/错误消息）；`npm run lint` 无错误无警告；`npm run build` 成功（`dist` 产出，仅有 element-plus 全量引入导致的 chunk >500kB 提示，阶段收尾可优化）。
 
+## T20 路由守卫与认证页面
+
+- 新增 `src/router/index.js`：路由表覆盖登录 `/login`、注册 `/register`、根布局 `/`（子路由 archives、archives/:id、registration、stats、system/users、system/roles、system/products、system/audit、no-permission）、`/change-password`、`/403`、`/404` 及 catch-all 重定向 `/404`；各路由带 `meta.title` 与权限点 `meta.permission`。T21~T25 的页面暂以模块内联 `PlaceholderLayout`（`render: () => h(RouterView)`）与 `PlaceholderView.vue` 占位，后续任务逐一替换。
+- 全局守卫（`setupRouterGuard`）顺序：公开页（已登录访问 login/register → `/`）→ 无 token 跳 `/login?redirect=...` → token 但 `loaded=false` 先 `fetchMe`（失败 `logout()` 并带 redirect 回登录）→ `must_change_password` 仅允许 `/change-password` → 根路径跳第一个可用菜单（无菜单 → `/no-permission`）→ `meta.permission` 不满足跳 `/403`；`afterEach` 设置 `document.title = "<title> - 保险合同电子归档系统"`。导出 `routes`、`setupRouterGuard`、`createAppRouter(history)` 便于用 `createMemoryHistory` 测试。
+- `src/main.js`：安装 Pinia/Router/ElementPlus，并通过 `setUnauthorizedHandler`（`store.logout()` + 带当前路径 redirect 跳 `/login`）与 `setPasswordChangeRequiredHandler`（跳 `/change-password`）装配请求层 401/423 处理；`src/App.vue` 改为 `<router-view />`。
+- 新增页面：`Login.vue`（卡片表单、回车提交、loading、内联错误提示、登录后按 `must_change_password` 跳改密页否则跳 `redirect`（仅接受以 `/` 开头且非 `//`，防开放重定向）、注册链接）、`Register.vue`（用户名/密码策略/确认密码/姓名/手机号前端校验，成功提示待审核并跳登录）、`ChangePassword.vue`（强制改密 warning 提示、新旧密码与确认校验、成功后 `fetchMe` 并回首页）、`Forbidden.vue`、`NotFound.vue`、`NoPermission.vue`（退出登录）、`PlaceholderView.vue`。
+- 测试坑：lint 报 `no-useless-escape`（手机号正则字符类内 `\-` 改为 `+-`）；`eslint --fix` 自动修正 45 条模板换行/属性换行警告后 lint 0 错误 0 警告。
+- 验收：`cd frontend && npm test -- --run` → 5 个测试文件 43 passed（新增 guard.spec.js 10 项：未登录带 redirect 跳登录、已登录未加载先 fetchMe、fetchMe 失败清态回登录、强制改密拦到 `/change-password`（含访问 `/login` 链式重定向）、无权限跳 `/403` 与有权限放行、admin 绕过、已登录访问 login/register 重定向首个菜单、根路径首个菜单与无菜单 `/no-permission`、未知路径 `/404` 与 document.title 设置）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.35s`）。
+
+
 
 
 

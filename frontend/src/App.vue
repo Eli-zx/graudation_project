@@ -1,7 +1,5 @@
 <template>
-  <div class="app-placeholder">
-    保险合同电子归档系统
-  </div>
+  <router-view />
 </template>
 
 <script setup></script>
@@ -14,5 +12,7 @@ body,
   margin: 0;
   font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial,
     sans-serif;
+  background: #f5f7fa;
+  color: #303133;
 }
 </style>

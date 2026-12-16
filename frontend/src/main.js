@@ -17,6 +17,18 @@ app.use(pinia)
 app.use(router)
 app.use(ElementPlus)
 
+app.directive('perm', {
+  mounted(el, binding) {
+    const store = useAuthStore(pinia)
+    const value = binding.value
+    const codes = Array.isArray(value) ? value : [value]
+    const allowed = codes.some((code) => store.hasPermission(code))
+    if (!allowed && el.parentNode) {
+      el.parentNode.removeChild(el)
+    }
+  },
+})
+
 setUnauthorizedHandler(() => {
   const store = useAuthStore(pinia)
   store.logout()

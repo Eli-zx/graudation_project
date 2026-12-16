@@ -215,6 +215,17 @@
 - 测试坑：Element Plus `el-dialog` 内容在挂载后下一 tick 才渲染，测试中 `mount` 后需 `await nextTick()` 再查找按钮/textarea；对话框默认在当前 wrapper 内渲染无需 teleport stub。
 - 验收：`cd frontend && npm test -- --run` → 11 个测试文件 67 passed（新增：ArchiveStatusTag 4 状态 + 未知状态与 CategoryTag；ConfirmReasonDialog 4 项；download 3 项；CustomerFormFields 3 项；ArchivePreviewDialog 3 项（PDF iframe、图片 img、OFD 失败降级下载）；EChart 2 项）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.32s`）。
 
+## T22 档案列表与详情页
+
+- 扩展 `src/api/archives.js`（`listArchives`、`listRegistrars`、`getArchive`、`updateArchive`、`deleteArchive`、`changeStatus`，保留 `previewArchive`/`downloadArchive`），新增 `src/api/products.js`（`listProducts(includeDisabled)`）；`constants.js` 增加 `ARCHIVE_ACTION_LABELS`（register/archive/return_correction/resubmit/return_to_pending/void 中文动作名）；`main.js` 注册 `v-perm` 自定义指令（按 `authStore.hasPermission` 移除无权限元素，支持字符串或数组任一权限）。
+- 新增 `src/views/archiveListQuery.js`（纯函数，供 URL 同步与单测）：`createDefaultFilters`、`filtersToQuery`（trim 关键字、精确模式不写 `policy_number_mode`、status 数组逗号拼接、时间范围 Date→ISO 字符串、省略空值）、`queryToFilters`（解析数字/合法状态/ISO 时间范围，非法值回退默认）、`queryToPagination`（page/page_size 1~100 白名单排序字段 sort_by∈{registered_at,archived_at}、sort_order∈{asc,desc} 未指定降序）、`buildRouteQuery`（省略默认分页/排序）、`buildListParams`（合并筛选与 page/page_size/sort_by/sort_order）。
+- 新增 `src/views/ArchiveList.vue`：筛选卡片（保单编号 + 精确/模糊、合同名称、归档状态多选；「展开更多筛选」含险种、投保人、被保险人、完整证件号、登记人下拉（来自 `/archives/registrars`）、登记时间范围、归档时间范围 Date 范围选择器）；查询/重置；表格列（保单编号、合同名称、文件类别、格式、状态、投保人、被保险人、险种、登记人、登记时间/归档时间可自定义排序、操作：详情/预览/下载）；`v-perm` 与 `row.can_preview/can_download` 控制预览/下载，业务登记按钮 `v-perm="'archive:create'"`；分页 `el-pagination`（sizes 10/20/50/100）；筛选条件与分页/排序通过 `router.replace({query})` 同步 URL，初始化从 `route.query` 还原并支持外部 query 变化（如统计下钻）重新拉取；空数据 `el-empty`；预览弹窗复用 `ArchivePreviewDialog`。
+- 新增 `src/views/ArchiveDetail.vue`：加载详情（`getArchive`）；档案信息与保单/客户信息 `el-descriptions`（客户脱敏证件号 + 证件类型中文 + 联系电话；时间格式化；SHA-256 等宽展示）；操作区：预览、下载、编辑（仅待归档/待补正 → 对话框修改合同名称/类别/备注，`PATCH` 后刷新）、状态按钮（由 `ARCHIVE_STATUS_ACTIONS[status]` 生成，需原因动作弹 `ConfirmReasonDialog`，否则 `ElMessageBox.confirm`，成功后用返回的最新详情刷新）、删除（仅待归档/待补正，二次确认，`storage_cleanup_failed` 时警告提示）；状态流转 `el-timeline` 展示动作中文、from→to 中文、操作人姓名、原因、时间；加载失败展示 `el-alert` + 返回列表按钮。
+- `router/index.js`：`/archives` 与 `/archives/:id` 由占位组件切换为真实 `ArchiveList` / `ArchiveDetail`（懒加载）。
+- 测试坑：`ArchiveDetail.vue` 中 `reasonTitle` 同时声明为 ref 与 computed 导致解析报错，删除 ref 声明后通过；预览弹窗测试点击下载会触发 jsdom anchor 导航提示，测试中 spy `HTMLAnchorElement.prototype.click` 消除噪声。
+- 验收：`cd frontend && npm test -- --run` → 12 个测试文件 76 passed（新增 `src/views/__tests__/archiveList.spec.js` 9 项：默认筛选、序列化去空/trim/模糊模式/时间范围 ISO、精确模式与空条件、URL 参数解析、非法参数回退、往返一致、分页排序默认与非法回退、`buildRouteQuery` 省略默认值、`buildListParams`）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.45s`）。
+
+
 
 
 

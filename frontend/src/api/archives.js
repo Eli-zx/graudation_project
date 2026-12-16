@@ -1,6 +1,29 @@
 import http from './request'
 
-// T21 预览弹窗使用；T22 继续补充列表/详情等接口
+export function listArchives(params) {
+  return http.get('/archives', { params })
+}
+
+export function listRegistrars() {
+  return http.get('/archives/registrars')
+}
+
+export function getArchive(id) {
+  return http.get(`/archives/${id}`)
+}
+
+export function updateArchive(id, payload) {
+  return http.patch(`/archives/${id}`, payload)
+}
+
+export function deleteArchive(id) {
+  return http.delete(`/archives/${id}`)
+}
+
+export function changeStatus(id, payload) {
+  return http.post(`/archives/${id}/status`, payload)
+}
+
 export function previewArchive(id) {
   return http.get(`/archives/${id}/preview`, {
     responseType: 'blob',

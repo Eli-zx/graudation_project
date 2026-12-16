@@ -106,6 +106,15 @@ export const ARCHIVE_STATUS_ACTIONS = {
   voided: [],
 }
 
+export const ARCHIVE_ACTION_LABELS = {
+  register: '登记',
+  archive: '归档确认',
+  return_correction: '退回补正',
+  resubmit: '补正提交',
+  return_to_pending: '退回待归档',
+  void: '作废',
+}
+
 export const AUDIT_ACTIONS = {
   register: '自助注册',
   login_success: '登录成功',

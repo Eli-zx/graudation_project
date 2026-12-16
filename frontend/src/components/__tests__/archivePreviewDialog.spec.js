@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import ElementPlus from 'element-plus'
 
@@ -20,6 +20,7 @@ const ARCHIVE = {
 describe('ArchivePreviewDialog', () => {
   let createUrlSpy
   let revokeUrlSpy
+  let clickSpy
 
   beforeEach(() => {
     vi.clearAllMocks()
@@ -27,6 +28,13 @@ describe('ArchivePreviewDialog', () => {
     revokeUrlSpy = vi.fn()
     URL.createObjectURL = createUrlSpy
     URL.revokeObjectURL = revokeUrlSpy
+    clickSpy = vi
+      .spyOn(HTMLAnchorElement.prototype, 'click')
+      .mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    clickSpy.mockRestore()
   })
 
   it('打开时获取 blob 并在 iframe 中展示 PDF，关闭时释放 URL', async () => {

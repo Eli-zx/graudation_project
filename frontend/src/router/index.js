@@ -9,6 +9,8 @@ import NotFound from '@/views/NotFound.vue'
 import NoPermission from '@/views/NoPermission.vue'
 
 // T21 起使用 MainLayout；业务页面在 T22~T25 逐一替换为真实页面
+const ArchiveList = () => import('@/views/ArchiveList.vue')
+const ArchiveDetail = () => import('@/views/ArchiveDetail.vue')
 const PlaceholderView = () => import('@/views/PlaceholderView.vue')
 
 export const routes = [
@@ -32,13 +34,13 @@ export const routes = [
       {
         path: 'archives',
         name: 'Archives',
-        component: PlaceholderView,
+        component: ArchiveList,
         meta: { title: '合同档案', permission: 'archive:view' },
       },
       {
         path: 'archives/:id',
         name: 'ArchiveDetail',
-        component: PlaceholderView,
+        component: ArchiveDetail,
         meta: { title: '档案详情', permission: 'archive:view' },
       },
       {

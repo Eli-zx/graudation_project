@@ -307,6 +307,7 @@ class InMemoryCustomerRepository:
     def __init__(self) -> None:
         self._customers: dict[int, Customer] = {}
         self._next_id = 1
+        self.raise_integrity_on_create = False
 
     async def get_by_id(self, customer_id: int) -> Customer | None:
         return self._customers.get(customer_id)
@@ -330,6 +331,9 @@ class InMemoryCustomerRepository:
         phone: str | None,
         created_by: int,
     ) -> Customer:
+        if self.raise_integrity_on_create:
+            self.raise_integrity_on_create = False
+            raise IntegrityError("INSERT INTO customers", {}, Exception("duplicate identity"))
         now = utcnow()
         customer = Customer(
             id=self._next_id,
@@ -421,6 +425,7 @@ class InMemoryPolicyRepository:
     def __init__(self) -> None:
         self._policies: dict[int, Policy] = {}
         self._next_id = 1
+        self.raise_integrity_on_create = False
 
     async def get_by_id(self, policy_id: int) -> Policy | None:
         return self._policies.get(policy_id)
@@ -443,6 +448,9 @@ class InMemoryPolicyRepository:
         remark: str | None,
         created_by: int,
     ) -> Policy:
+        if self.raise_integrity_on_create:
+            self.raise_integrity_on_create = False
+            raise IntegrityError("INSERT INTO policies", {}, Exception("duplicate policy_number"))
         now = utcnow()
         policy = Policy(
             id=self._next_id,

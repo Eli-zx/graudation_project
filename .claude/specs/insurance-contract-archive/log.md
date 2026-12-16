@@ -103,6 +103,16 @@
 - 行锁测试：两独立会话，会话 A `get_for_update` 持锁期间会话 B 的同方法任务保持阻塞，A commit 后 B 在 5s 内返回（`sleep(0.3)` 仅用于观察阻塞，不是掩盖竞态）；SQLAlchemy 条件列表需标注 `list[ColumnElement[bool]]` 以通过 mypy。
 - 验收：`tests/integration/test_business_repos.py` 7 passed（客户创建/按 `(id_type, id_number_hash)` 查找/姓名与通配符字面量搜索；险种 CRUD 与启停过滤、重复编码冲突；保单 CRUD、编号不可变、重复编号与日期 CHECK 约束；档案 CRUD/列表倒序/已归档判定/更新/删除/对象键唯一冲突；`SELECT ... FOR UPDATE` 行锁阻塞与释放；状态日志创建/倒序查询/按档案删除/外键冲突）；`pytest tests/ -q` 255 passed；`ruff`、`mypy app`（49 files）通过。
 
+## T11 险种字典、客户搜索与保单登记/查询/修改
+
+- 新增 schemas：`product.py`（`ProductOut`/`CreateProductRequest`/`UpdateProductRequest`/`SetProductStatusRequest`）、`customer.py`（`CustomerOut` 仅脱敏字段）、`policy.py`（`ExistingCustomerRef` 与 `NewCustomerRef` 均 `extra="forbid"`，联合类型 `CustomerRef`；`RegisterPolicyRequest`/`UpdatePolicyRequest`/`PolicyOut` 及嵌套 `PolicyProductBrief`/`CustomerBrief`/`ArchiveBrief`）。
+- 新增 services：`product_service.py`（`list_products`、`create_product`、`update_product`、`set_product_status`；编码 `^[A-Za-z0-9_]{2,50}$`、名称 1~100；编码/名称重复 409 `DUPLICATE_RESOURCE`）；`customer_service.py`（`search_customers`：`keyword` 与 `id_number+id_type` 至少一项，否则 400 字段 `keyword`/`id_type`；`find_or_create_customer`：规范化→`(id_type, hash)` 查重复用，不覆盖既有姓名/电话；新建时 Fernet 加密 + HMAC 摘要 + 脱敏列，唯一冲突保存点回滚后回查复用）；`policy_service.py`（`register_policy`、`lookup_policy`、`get_policy_detail`、`update_policy`、`CustomerInput`/`PolicyDetail`）。
+- 新增 API：`api/v1/products.py`（`GET /products` 登录可用，`include_disabled=true` 需 `product:manage` 否则 403；写操作需 `product:manage`）、`customers.py`（`GET /customers/search` 需 `archive:create`，返回脱敏）、`policies.py`（`POST /policies/register` 201 需 `archive:create`；`GET /policies/lookup` 需 `archive:create`；`GET /policies/{id}` 需 `archive:view`；`PATCH /policies/{id}` 需 `archive:update`），`router.py` 注册；`_customer_brief` 直接使用 `domain.entities.Customer` 类型。
+- 业务规则：保单编号 trim 后 `^[A-Za-z0-9_\-]{4,50}$`；`expiry_date >= effective_date` 预校验返回 400（不依赖 DB CHECK 抛 `OperationalError`）；险种不存在 404、已停用 400 字段 `product_id`；保单编号重复先预查再保存点兜底映射 `POLICY_NUMBER_EXISTS`，且预查在解析客户之前避免无谓新建客户；`PATCH` 保单前检查 `exists_archived_for_policy` → 409 `POLICY_LOCKED_BY_ARCHIVED`；原险种保持不变时即使已停用也允许改其他字段；审计 `policy_register`/`policy_update`（detail 仅 `policy_number`/`product_id`/`changed` 列表）与 `product_*`、客户信息不写明文证件号。
+- 测试坑：pytest 辅助函数里 `policyholder or 默认值` 会把空 dict `{}` 误替换为默认客户，导致「非法空客户引用应 400」用例失准；改为 `is not None` 判断（属于测试代码问题，接口对 `{}` 与同时含 `customer_id`+客户字段的请求均返回 400 `VALIDATION_ERROR`）。
+- 验收：`tests/unit/test_policy_service.py` 7 passed、`tests/unit/test_catalog_service.py` 5 passed（登记成功/内联新客户加密+脱敏+摘要+跨保单复用不覆盖、8 类校验错误、重复编号先查与保存点冲突、详情/编号定位、修改规则含停用险种/日期倒置/保单锁定；险种 CRUD 与重复/校验、客户搜索参数校验与摘要匹配、find-or-create 规则与冲突上抛）；`tests/integration/test_policy_api.py` 4 passed（险种 API 与权限/审计、客户搜索脱敏与 403、保单登记/复用客户/编号定位/详情/错误场景/DB 密文校验、保单修改规则与审计）；`pytest tests/ -q` 271 passed；`ruff`、`mypy app`（58 files）通过。
+
+
 
 
 

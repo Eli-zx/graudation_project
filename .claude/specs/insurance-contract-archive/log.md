@@ -85,6 +85,16 @@
 - 权限点 `module` 取值：`归档业务` / `统计` / `系统管理`；`sort_order` 在模块内从 1 递增。
 - 验收：`tests/integration/test_seed.py` 7 passed（首次初始化全量断言含 bcrypt 校验与输出无密码、二次运行幂等计数不变、重跑保留业务角色自定义权限/险种停用/管理员已改密状态并同步被改名权限点与新增自定义权限点、管理员权限缺失自动补回、已有普通用户或同名用户时不创建默认管理员、弱初始密码整体回滚）；`pytest tests/ -q` 223 passed；`ruff`、`mypy app`（36 files）通过；开发库 `insurance_archive` 已迁移并实测 `python -m app.seed` 首次输出（13 权限/4 角色/15 预置权限/管理员已创建/5 险种）与二次运行全部跳过。
 
+## T9 用户管理与角色权限配置接口
+
+- 新增 `schemas/user.py`（`CreateUserRequest`/`UpdateUserRequest`/`ApproveUserRequest`/`ResetPasswordRequest`/`UserOut`/`UserListOut`/`RoleBriefOut`）、`schemas/role.py`（`RoleOut`/`PermissionOut`/`UpdateRolePermissionsRequest`）、`schemas/common.py` 增加 `iso_utc(dt)`（UTC naive → 带 `Z` 的 ISO 8601）。
+- 新增 `services/user_service.py`（`list_users`、`get_user_detail`、`create_user`、`update_user`、`approve_user`、`reset_password`、`UserUpdate`/`UserWithRoles`）与 `services/role_service.py`（`list_roles`、`list_permissions`、`set_role_permissions`、`RoleWithCodes`）；新增 `api/v1/users.py`、`roles.py`、`permissions.py` 并在 `router.py` 注册。
+- 业务规则：创建用户 `active + must_change_password=True`、角色须全部有效；`PUT /users/{id}` 用 `payload.model_fields_set` 区分字段未传与传空（`phone: ""` 归一为清空、`role_ids: []` 清空角色；启用状态无角色报 `VALIDATION_ERROR`）；不能停用自己 `CANNOT_DISABLE_SELF`；目标原为启用管理员且变更后不再是且 `count_active_admins() <= 1` 报 `LAST_ADMIN_PROTECTED`；审核仅 `pending` 否则 `USER_NOT_PENDING`；重置密码走密码策略并强制改密。角色列表对 admin 展示全部权限点；配置角色权限时 admin 报 `ADMIN_ROLE_IMMUTABLE`、无效权限点 `VALIDATION_ERROR`、审计 detail 记录 `added`/`removed` 权限点 code。
+- 测试坑：新建用户/重置密码后 `must_change_password=True`，访问业务接口会先被 423 门禁拦截而不是 403；集成测试中验证「缺权限 403」前需先把测试用户的 `must_change_password` 置为 False。
+- ruff B008 对 query 参数默认值 `Query(...)` 告警：改用 `Annotated[T, Query(...)] = default` 写法。
+- 验收：`tests/unit/test_user_rules.py` 18 passed（创建成功/重复/5 组校验、更新资料与清空电话、启用必须有角色/停用可清空、无效角色与不存在用户、不能停用自己、最后管理员保护与双管理员放行、审核规则、重置密码规则、列表分页筛选与详情、角色列表 admin 全权限展示、角色权限替换与审计 added/removed、admin 不可改/无效权限/不存在角色）；`tests/integration/test_user_role_api.py` 7 passed（列表分页/筛选/脱敏/401/403/400、创建用户全流程与改密、审核流程、更新规则含 409/400/404、重置密码、角色权限配置且权限变更对已登录用户下一请求即时生效、审计留痕无密码）；`pytest tests/ -q` 248 passed；`ruff`、`mypy app`（43 files）通过。
+
+
 
 
 

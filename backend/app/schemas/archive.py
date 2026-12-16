@@ -88,3 +88,33 @@ class ArchiveDetailOut(ArchiveOut):
     policyholder: CustomerBrief
     insured: CustomerBrief
     status_logs: list[StatusLogOut]
+
+
+class ArchiveListItemOut(BaseModel):
+    id: int
+    policy_number: str
+    contract_name: str
+    category: str
+    file_ext: str
+    file_size: int
+    status: str
+    policyholder_name: str
+    insured_name: str
+    product_name: str
+    registered_by_name: str | None
+    registered_at: str
+    archived_at: str | None
+    can_preview: bool
+    can_download: bool
+
+
+class ArchiveListOut(BaseModel):
+    items: list[ArchiveListItemOut]
+    total: int
+    page: int
+    page_size: int
+
+
+class RegistrarOut(BaseModel):
+    user_id: int
+    real_name: str

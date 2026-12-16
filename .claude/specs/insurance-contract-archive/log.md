@@ -153,6 +153,17 @@
 - 环境注意：隔夜后 Docker 中间件已停止，集成测试报 MySQL `2003 WinError 1225`；`docker compose up -d` 重新拉起 MySQL/MinIO（数据卷保留）后恢复。
 - 验收：`tests/unit/test_status_service.py` 38 passed（完整生命周期 6 次流转与日志/审计/`archived_at`、4 动作 × 3 种空原因 422、11 组非法流转 409 无副作用、register 动作与超长原因、缺失档案、编辑规则与两种不可编辑状态、待补正可编辑、删除成功/清理失败标记/不可删状态/缺失、详情嵌套与操作人姓名映射、数据不一致 `InfrastructureError`）；`tests/integration/test_archive_status_api.py` 4 passed（详情字段与脱敏/无内部键、编辑与清空备注/审计、归档后禁止编辑、完整状态流转与 400/409/422/404/403 错误与审计、删除与对象清理及失败标记、并发两个 `archive` 仅一个成功且仅 1 条 archive 流转日志与 1 条审计）；`pytest tests/ -q` 384 passed；`ruff`、`mypy app`（70 files）通过。
 
+## T16 归档检索与登记人选项
+
+- 新增 `domain/filters.py`：`ArchiveFilter`（frozen dataclass）、`PolicyNumberMode(exact|fuzzy)`、`SortField(registered_at|archived_at)`、`SortOrder(asc|desc)`、`parse_archive_filter(**query_strings)`。规则：关键字 strip 空白转 None、`id_number` 去除全部空白；`status` 逗号分隔多选去重并校验枚举；日期纯 `YYYY-MM-DD` 时 from 取 00:00:00、to 取 23:59:59，带时区 ISO 转 UTC naive；非法枚举/时间/排序字段抛 400 `VALIDATION_ERROR`（errors 字段名对应参数名）。
+- `domain/entities.py` 新增 `ArchiveSearchRow`（档案 + `policy_number`/`product_name`/`policyholder_name`/`insured_name`/`registered_by_name`）；`domain/repositories.py` 的 `ArchiveRepository` 增加 `search`/`count`/`list_registrars`。
+- `archive_repo.py` 实现：`holder`/`insured` 使用 `aliased(Customer)` 双别名 join；包含匹配全部用 SQLAlchemy `contains(..., autoescape=True)` 转义 `%`/`_`；证件号按摘要候选 `IN (holder, insured)` 匹配；排序白名单字段 + `id DESC` 稳定次序；分页 `limit/offset` 与独立 count；`list_registrars` 按 `users JOIN contract_archives GROUP BY` 去重并按 user id 升序。
+- 新增 `services/archive_query_service.py`：`build_id_number_hashes` 对去空白后的原样与大写各计算一次 HMAC-SHA256 去重（兼容 `other` 类型保留原大小写与身份证/护照/信用代码大写存储），`search_archives`、`list_registrars`。
+- `schemas/archive.py` 新增 `ArchiveListItemOut`（按 Spec 5.4 字段：id、policy_number、contract_name、category、file_ext、file_size、status、policyholder_name、insured_name、product_name、registered_by_name、registered_at、archived_at、can_preview、can_download）、`ArchiveListOut`、`RegistrarOut`；`api/v1/archives.py` 新增 `GET /api/v1/archives`（`archive:view`）与 `GET /api/v1/archives/registrars`（`archive:view`，定义在 `/{archive_id}` 之前避免被整型路径参数吞掉）；`can_preview/can_download` 由当前 Actor 权限点决定。
+- 测试修正：模糊保单编号 `P-ALPHA` 同时命中 `P-ALPHA-001` 与 `P-ALPHA-002`（a3、a2、a1），增补 `alpha-001` 精确片段用例；ruff UP047/UP049 要求 PEP 695 类型参数且不能带下划线前缀（`def _parse_enum[EnumT: StrEnum]`）。
+- 验收：`tests/unit/test_filters.py` 15 passed（默认值、关键字 trim/空白归一、状态逗号多选与去重/非法、纯日期起止边界、ISO 带时区转 UTC、4 类非法时间、3 类非法枚举、合法枚举、不可变）；`tests/integration/test_search_api.py` 3 passed（5 档案数据集下逐项验证全部检索条件与字段/脱敏/无内部键、通配符转义、证件号规范化摘要匹配、组合条件、400 校验；登记/归档时间排序含 MySQL NULL 次序与分页边界；未登录 401、claims 角色 200 与 can_* 标志随权限收回即时变化、权限清空后 403、登记人去重且不含未登记用户）；`pytest tests/ -q` 402 passed；`ruff`、`mypy app`（72 files）通过。
+
+
 
 
 

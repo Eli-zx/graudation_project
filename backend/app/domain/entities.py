@@ -134,6 +134,18 @@ class StatusLog:
 
 
 @dataclass(frozen=True, slots=True)
+class ArchiveSearchRow:
+    """归档检索结果行：档案实体 + 关联保单/险种/客户/登记人的展示字段。"""
+
+    archive: ContractArchive
+    policy_number: str
+    product_name: str
+    policyholder_name: str
+    insured_name: str
+    registered_by_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class AuditLog:
     id: int
     user_id: int | None

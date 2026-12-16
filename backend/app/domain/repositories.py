@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Any, Protocol
 
 from app.domain.entities import (
+    ArchiveSearchRow,
     AuditLog,
     ContractArchive,
     Customer,
@@ -36,6 +37,7 @@ from app.domain.enums import (
     StatusAction,
     UserStatus,
 )
+from app.domain.filters import ArchiveFilter
 
 
 class UserRepository(Protocol):
@@ -190,6 +192,24 @@ class ArchiveRepository(Protocol):
     async def delete(self, archive_id: int) -> None: ...
 
     async def exists_archived_for_policy(self, policy_id: int) -> bool: ...
+
+    async def search(
+        self,
+        *,
+        archive_filter: ArchiveFilter,
+        id_number_hashes: Sequence[str],
+        page: int,
+        page_size: int,
+    ) -> Page[ArchiveSearchRow]: ...
+
+    async def count(
+        self,
+        *,
+        archive_filter: ArchiveFilter,
+        id_number_hashes: Sequence[str],
+    ) -> int: ...
+
+    async def list_registrars(self) -> list[tuple[int, str]]: ...
 
 
 class StatusLogRepository(Protocol):

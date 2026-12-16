@@ -6,13 +6,15 @@ from pathlib import Path
 from typing import Annotated
 from urllib.parse import quote
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.api.v1.deps import OfdConverterDep, StorageDep
-from app.core.deps import Actor, DbSession, require_permission
-from app.domain.entities import ContractArchive
+from app.core.deps import Actor, AppSettings, DbSession, require_permission
+from app.core.security import IdNumberHasher
+from app.domain.entities import ArchiveSearchRow, ContractArchive
 from app.domain.enums import PermissionCode
+from app.domain.filters import parse_archive_filter
 from app.domain.storage import Storage
 from app.infrastructure.db.repositories.archive_repo import SqlAlchemyArchiveRepository
 from app.infrastructure.db.repositories.audit_repo import SqlAlchemyAuditRepository
@@ -27,15 +29,18 @@ from app.infrastructure.db.repositories.status_log_repo import (
 from app.infrastructure.db.repositories.user_repo import SqlAlchemyUserRepository
 from app.schemas.archive import (
     ArchiveDetailOut,
+    ArchiveListItemOut,
+    ArchiveListOut,
     ArchiveOut,
     ArchivePolicyOut,
+    RegistrarOut,
     StatusChangeRequest,
     StatusLogOut,
     UpdateArchiveRequest,
 )
 from app.schemas.common import iso_utc, ok
 from app.schemas.policy import CustomerBrief, PolicyProductBrief
-from app.services import archive_service, file_access_service
+from app.services import archive_query_service, archive_service, file_access_service
 from app.services.archive_service import ArchiveDetail, ArchiveUpdate
 from app.services.file_access_service import FileStream
 
@@ -178,6 +183,101 @@ def _stream_response(
         storage.iter_chunks(stream.object_key, stream.chunk_size),
         media_type=stream.media_type,
         headers=headers,
+    )
+
+
+def _list_item_out(row: ArchiveSearchRow, actor: Actor) -> ArchiveListItemOut:
+    archive = row.archive
+    return ArchiveListItemOut(
+        id=archive.id,
+        policy_number=row.policy_number,
+        contract_name=archive.contract_name,
+        category=archive.category.value,
+        file_ext=archive.file_ext,
+        file_size=archive.file_size,
+        status=archive.status.value,
+        policyholder_name=row.policyholder_name,
+        insured_name=row.insured_name,
+        product_name=row.product_name,
+        registered_by_name=row.registered_by_name,
+        registered_at=iso_utc(archive.registered_at),
+        archived_at=(
+            iso_utc(archive.archived_at) if archive.archived_at is not None else None
+        ),
+        can_preview=actor.has_permission(PermissionCode.FILE_PREVIEW.value),
+        can_download=actor.has_permission(PermissionCode.FILE_DOWNLOAD.value),
+    )
+
+
+@router.get("")
+async def list_archives(
+    actor: ArchiveViewActor,
+    session: DbSession,
+    settings: AppSettings,
+    policy_number: Annotated[str | None, Query(max_length=50)] = None,
+    policy_number_mode: Annotated[str, Query()] = "exact",
+    contract_name: Annotated[str | None, Query(max_length=200)] = None,
+    product_id: Annotated[int | None, Query()] = None,
+    policyholder_name: Annotated[str | None, Query(max_length=100)] = None,
+    insured_name: Annotated[str | None, Query(max_length=100)] = None,
+    id_number: Annotated[str | None, Query(max_length=64)] = None,
+    status: Annotated[str | None, Query(max_length=200)] = None,
+    registered_by: Annotated[int | None, Query()] = None,
+    registered_from: Annotated[str | None, Query()] = None,
+    registered_to: Annotated[str | None, Query()] = None,
+    archived_from: Annotated[str | None, Query()] = None,
+    archived_to: Annotated[str | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+    sort_by: Annotated[str, Query()] = "registered_at",
+    sort_order: Annotated[str, Query()] = "desc",
+) -> dict[str, object]:
+    archive_filter = parse_archive_filter(
+        policy_number=policy_number,
+        policy_number_mode=policy_number_mode,
+        contract_name=contract_name,
+        product_id=product_id,
+        policyholder_name=policyholder_name,
+        insured_name=insured_name,
+        id_number=id_number,
+        status=status,
+        registered_by=registered_by,
+        registered_from=registered_from,
+        registered_to=registered_to,
+        archived_from=archived_from,
+        archived_to=archived_to,
+        sort_by=sort_by,
+        sort_order=sort_order,
+    )
+    result = await archive_query_service.search_archives(
+        archive_filter=archive_filter,
+        page=page,
+        page_size=page_size,
+        archive_repo=SqlAlchemyArchiveRepository(session),
+        hasher=IdNumberHasher(settings.id_hash_secret),
+    )
+    data = ArchiveListOut(
+        items=[_list_item_out(row, actor) for row in result.items],
+        total=result.total,
+        page=result.page,
+        page_size=result.page_size,
+    )
+    return ok(data.model_dump())
+
+
+@router.get("/registrars")
+async def list_registrars(
+    actor: ArchiveViewActor,
+    session: DbSession,
+) -> dict[str, object]:
+    rows = await archive_query_service.list_registrars(
+        archive_repo=SqlAlchemyArchiveRepository(session)
+    )
+    return ok(
+        [
+            RegistrarOut(user_id=user_id, real_name=real_name).model_dump()
+            for user_id, real_name in rows
+        ]
     )
 
 

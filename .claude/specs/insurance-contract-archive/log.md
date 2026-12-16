@@ -236,6 +236,15 @@
 - `router/index.js`：`/registration` 由占位组件切换为真实 `Registration.vue`（懒加载）。
 - 验收：`cd frontend && npm test -- --run` → 13 个测试文件 84 passed（新增 `src/utils/__tests__/uploadValidation.spec.js` 8 项：常量、扩展名提取（大小写/路径/无扩展名/隐藏文件）、默认合同名、白名单判定、validateFile 全分支、validateFiles 混合行级错误与 10 个上限（含已有数量）、buildUploadMetadata）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 10.12s`）。
 
+## T24 统计看板页
+
+- 新增 `src/api/stats.js`：`getDashboard(params)`、`exportArchives(params)`（blob、timeout 60s）。
+- 新增 `src/utils/drilldown.js`（纯函数）：`monthRangeToIso('YYYY-MM')` 计算 UTC 月份首尾（`from` 为当月 1 日 `00:00:00.000Z`，`to` 为当月最后一日 `23:59:59.999Z`，校验格式与月份 1~12，覆盖平年/闰年二月与跨年）；`buildStatusDrilldown(status)` → `/archives?status=...`；`buildProductDrilldown(productId)` → `product_id`；`buildRegistrarDrilldown(userId)` → `registered_by`；`buildMonthlyRegisteredDrilldown(month)` → `registered_from/registered_to`；`buildMonthlyArchivedDrilldown(month)` → `status=archived` + `archived_from/archived_to`。
+- 新增 `src/views/StatsDashboard.vue`：筛选区（登记时间日期范围 `value-format="YYYY-MM-DD"`、险种下拉（`listProducts(true)` 含停用险种供历史筛选）、趋势月数 6/12/24 默认 12、查询按钮、`v-perm="'stats:export'"` 导出明细按钮）；顶部 4 个状态计数卡片（待归档/待补正/已归档/已作废，来自 `by_status`，点击下钻状态）；2×2 图表网格均用 `EChart` 组件：状态分布环形饼图（数据项带 `status` 点击下钻）、险种分布柱状图（数据项带 `product_id`）、月度登记/归档双折线（点击数据点按 `seriesName` 区分下钻登记或归档时间范围）、业务人员登记量横向柱状图（数据项带 `user_id` 下钻）；配色统一 `CHART_COLORS`；加载中 `v-loading` 透传 EChart；导出调用 `exportArchives({product_id?, registered_from?, registered_to?})`（看板筛选 `date_from/date_to` 对应导出接口的 `registered_from/registered_to`），从响应 `Content-Disposition` 解析 `filename*=UTF-8''` 文件名（失败回退 `合同档案明细_YYYYMMDDHHmmss.xlsx`）并 `saveBlob`。
+- `router/index.js`：`/stats` 由占位组件切换为真实 `StatsDashboard.vue`（懒加载）。
+- 验收：`cd frontend && npm test -- --run` → 14 个测试文件 90 passed（新增 `src/utils/__tests__/drilldown.spec.js` 6 项：状态下钻、险种/登记人下钻、UTC 月份首尾（平年 2 月/闰年 2 月/12 月/1 月）、非法月份抛错、月度登记下钻、月度归档下钻）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 14.30s`）。
+
+
 
 
 

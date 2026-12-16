@@ -12,6 +12,7 @@ import NoPermission from '@/views/NoPermission.vue'
 const ArchiveList = () => import('@/views/ArchiveList.vue')
 const ArchiveDetail = () => import('@/views/ArchiveDetail.vue')
 const Registration = () => import('@/views/Registration.vue')
+const StatsDashboard = () => import('@/views/StatsDashboard.vue')
 const PlaceholderView = () => import('@/views/PlaceholderView.vue')
 
 export const routes = [
@@ -53,7 +54,7 @@ export const routes = [
       {
         path: 'stats',
         name: 'Stats',
-        component: PlaceholderView,
+        component: StatsDashboard,
         meta: { title: '统计看板', permission: 'stats:view' },
       },
       {

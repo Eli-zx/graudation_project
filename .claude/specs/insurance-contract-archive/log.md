@@ -140,6 +140,20 @@
 - 真实 OFD 样例：`tests/fixtures/sample.ofd`（5997 字节）由 `easyofd.OFD().pdf2ofd()` 从 pymupdf 生成的单页 PDF 转换得到；`pdf2ofd` 会在当前工作目录创建 `./test` 临时目录且已存在时报 `FileExistsError`，生成时需在独立临时 cwd 运行并清理（仓库内未残留）；`to_pdf()` 成功时会自行清理 `{pid}_{uuid}.ofd` 临时文件与解压目录，但**解析失败时会在当前目录遗留**该临时文件/目录（`FileRead.unzip_file` 异常路径未清理），测试用 `monkeypatch.chdir(tmp_path)` 隔离，`.gitignore` 增加 `backend/[0-9]*_*.ofd` 与 `backend/[0-9]*_*-*-*-*-*/` 兜底；曾因 `git add -A` 误收两个遗留文件，已从 T14 提交移除并重写标签。
 - 验收：`tests/unit/test_preview_service.py` 17 passed（PDF/图片直出与 MIME、审计 detail、OFD 首次转换写缓存并更新档案、二次命中缓存不转换、缓存对象丢失重转、4 类转换失败映射 422 且不缓存/失败审计/临时清理、原件缺失抛 `InfrastructureError` 不误映射、缺失档案 404、`get_preview_cached`、下载原始 OFD 不转换与审计、RFC5987 Content-Disposition 编码）；`tests/integration/test_file_access.py` 4 passed（PDF/PNG 预览与下载字节一致与响应头、审计行；OFD 转换一次+缓存复用+缓存丢失重转；转换异常与非 PDF 输出 422 降级下载原文件并可恢复；未登录 401、claims 放行、回收权限后同 token 下一请求 403、404）；`tests/integration/test_ofd_converter_real.py` 3 passed（真实 easyofd 将 sample.ofd 转为 `%PDF-`、非法文件抛 `OfdConverterError`、3 个并发行程转换成功）；`pytest tests/ -q` 342 passed；`ruff`、`mypy app`（70 files）通过。
 
+## T15 档案详情、编辑、删除与状态流转
+
+- `domain/repositories.py` 的 `AuditRepository` 增加 `update_detail(audit_id, detail)`（实现于 `audit_repo.py`，Fake 同步支持），用于删除后对象清理失败时回写 `storage_cleanup_failed: True`。
+- `services/archive_service.py` 新增 `ArchiveUpdate`、`StatusLogView`、`ArchiveDetail`、`get_detail`、`update_archive`、`delete_archive`、`change_status`：
+  - `get_detail`：档案 + 保单 + 险种 + 投保人/被保险人（脱敏实体）+ 登记人姓名 + 状态流转记录（最新在前，映射操作人姓名；用户缺失时姓名为 None，数据缺失抛 `InfrastructureError`）。
+  - `update_archive`：仅 `pending_archive`/`pending_correction` 可编辑（否则 409 `ARCHIVE_NOT_EDITABLE`）；合同名称 strip 后 1~200、类别枚举、备注 ≤500 或清空；审计 `archive_update` detail `{"changed": [...]}`。
+  - `delete_archive`：仅 `pending_archive`/`pending_correction`（否则 409 `ARCHIVE_NOT_DELETABLE`）；顺序为删除状态日志 → 删除档案 → 写 `archive_delete` 审计（detail 含 `archive_id`/`original_filename`/`storage_cleanup_failed: False`）→ commit → 逐个删除 MinIO 原件与预览缓存对象；对象删除失败记 ERROR 日志并把审计 detail 的 `storage_cleanup_failed` 更新为 True 后单独 commit，不回滚 DB 删除；返回是否清理失败。
+  - `change_status`：`get_for_update` 行锁；拒绝 `register` 等非流转动作（400 `VALIDATION_ERROR` 字段 `action`）；原因 strip 后空白视为未填，`requires_reason` 动作缺原因抛 422 `REASON_REQUIRED`；`transition()` 判定非法流转 409 `ARCHIVE_INVALID_TRANSITION`；目标 `archived` 时 `archived_at=now`，其它目标一律置 NULL；写状态日志（from/to/action/reason/操作人/时间）与 `archive_status` 审计（detail 仅 `from`/`to`/`action`）；单事务提交。
+- `schemas/archive.py` 新增 `UpdateArchiveRequest`、`StatusChangeRequest`（拒收 `register`）、`ArchivePolicyOut`、`StatusLogOut`、`ArchiveDetailOut`（复用 `CustomerBrief`/`PolicyProductBrief`，不输出 `object_key`/`preview_object_key`）。
+- `api/v1/archives.py` 新增 `GET /archives/{id}`（`archive:view`）、`PATCH /archives/{id}`（`archive:update`，用 `model_fields_set` 区分 `remark` 清空）、`DELETE /archives/{id}`（`archive:delete`）、`POST /archives/{id}/status`（`archive:status`，返回最新 `ArchiveDetailOut`）。
+- 环境注意：隔夜后 Docker 中间件已停止，集成测试报 MySQL `2003 WinError 1225`；`docker compose up -d` 重新拉起 MySQL/MinIO（数据卷保留）后恢复。
+- 验收：`tests/unit/test_status_service.py` 38 passed（完整生命周期 6 次流转与日志/审计/`archived_at`、4 动作 × 3 种空原因 422、11 组非法流转 409 无副作用、register 动作与超长原因、缺失档案、编辑规则与两种不可编辑状态、待补正可编辑、删除成功/清理失败标记/不可删状态/缺失、详情嵌套与操作人姓名映射、数据不一致 `InfrastructureError`）；`tests/integration/test_archive_status_api.py` 4 passed（详情字段与脱敏/无内部键、编辑与清空备注/审计、归档后禁止编辑、完整状态流转与 400/409/422/404/403 错误与审计、删除与对象清理及失败标记、并发两个 `archive` 仅一个成功且仅 1 条 archive 流转日志与 1 条审计）；`pytest tests/ -q` 384 passed；`ruff`、`mypy app`（70 files）通过。
+
+
 
 
 

@@ -256,6 +256,13 @@ class InMemoryAuditRepository:
         self.records.append(log)
         return log
 
+    async def update_detail(self, audit_id: int, detail: dict[str, Any]) -> None:
+        for index, log in enumerate(self.records):
+            if log.id == audit_id:
+                self.records[index] = replace(log, detail=detail)
+                return
+        raise DomainError(ErrorCode.NOT_FOUND, "审计记录不存在")
+
 
 class FakeStorage:
     """内存对象存储替身（实现 domain.storage.Storage），可注入上传/删除失败。"""

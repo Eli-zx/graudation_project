@@ -226,6 +226,8 @@ class AuditRepository(Protocol):
         created_at: datetime | None = None,
     ) -> AuditLog: ...
 
+    async def update_detail(self, audit_id: int, detail: dict[str, Any]) -> None: ...
+
     async def list_paged(
         self,
         *,

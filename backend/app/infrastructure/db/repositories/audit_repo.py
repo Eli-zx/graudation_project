@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.domain.entities import AuditLog, Page
 from app.domain.enums import AuditAction, AuditResourceType, AuditResult
+from app.domain.errors import DomainError, ErrorCode
 from app.infrastructure.db.base import utcnow
 from app.infrastructure.db.models import AuditLog as AuditLogModel
 
@@ -69,6 +70,13 @@ class SqlAlchemyAuditRepository:
         self._session.add(row)
         await self._session.flush()
         return _to_entity(row)
+
+    async def update_detail(self, audit_id: int, detail: dict[str, Any]) -> None:
+        row = await self._session.get(AuditLogModel, audit_id)
+        if row is None:
+            raise DomainError(ErrorCode.NOT_FOUND, "审计记录不存在")
+        row.detail = detail
+        await self._session.flush()
 
     async def list_paged(
         self,

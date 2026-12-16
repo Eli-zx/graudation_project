@@ -77,6 +77,15 @@
 - ORM 模型类名为 `User`（非 `UserModel`），测试导入时用 `from ...models import User as UserModel` 别名。
 - 验收：`tests/unit/test_auth_service.py` 24 passed（注册成功/重复/唯一冲突保存点/7 组校验错误、登录成功 token 与菜单、错密码/未知用户/待审核/停用失败审计、强制改密标记、get_me 与 admin 全菜单、build_menus 过滤、改密成功与 4 组校验错误）；`tests/integration/test_auth_api.py` 7 passed（注册 201 入库与审计、空手机号归一、重复用户名 409/校验 400、待审核→激活完整登录生命周期与权限/菜单、me 与 401/403 停用即时失效、改密全流程、admin 全菜单）；`pytest tests/ -q` 216 passed；`ruff`、`mypy app`（35 files）通过。
 
+## T8 种子脚本
+
+- 新增 `app/seed.py`：`seed_all(session_factory, settings) -> SeedReport`、`python -m app.seed` 入口；预置 13 个权限点、4 个角色（业务 9 权限 / 理赔 3 / 客服 3 / 管理员全部）、示例 5 个险种（TERM_LIFE 定期寿险、CRITICAL_ILLNESS 重疾险、MEDICAL 医疗险、ACCIDENT 意外险、PROPERTY 企业财产险）。
+- 幂等实现：权限点按 code 缺失插入、已存在同步 name/module/type/sort_order（不删额外权限点）；角色仅缺失插入（`is_builtin=True`）；非管理员角色**仅新建时**写入预置权限点，重跑不覆盖管理员界面修改；管理员角色每次同步为全部权限点（含额外自定义权限点，缺失补、多余删）；默认管理员仅当系统无任何用户且该用户名不存在时创建，密码经领域策略校验，创建后 `must_change_password=True`；示例险种仅表为空时写入。
+- 事务：整个 seed 在一个事务内，失败（如管理员初始密码不合规抛 `DomainError`）整体回滚，不留下半初始化数据；输出仅打印数量摘要，不打印密码/哈希。
+- 权限点 `module` 取值：`归档业务` / `统计` / `系统管理`；`sort_order` 在模块内从 1 递增。
+- 验收：`tests/integration/test_seed.py` 7 passed（首次初始化全量断言含 bcrypt 校验与输出无密码、二次运行幂等计数不变、重跑保留业务角色自定义权限/险种停用/管理员已改密状态并同步被改名权限点与新增自定义权限点、管理员权限缺失自动补回、已有普通用户或同名用户时不创建默认管理员、弱初始密码整体回滚）；`pytest tests/ -q` 223 passed；`ruff`、`mypy app`（36 files）通过；开发库 `insurance_archive` 已迁移并实测 `python -m app.seed` 首次输出（13 权限/4 角色/15 预置权限/管理员已创建/5 险种）与二次运行全部跳过。
+
+
 
 
 

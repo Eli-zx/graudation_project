@@ -9,3 +9,4 @@
 - 时区、UTC、ISO Z、统计月份、导出 UTC+8、vitest TZ | 存 UTC 输出 ISO Z，界面与 Excel 导出按 UTC+8 展示，统计月份按 UTC 月窗口补零 | [详情](time-and-timezone.md)
 - MinIO 补偿、全成全败、删除顺序、storage_cleanup_failed、行锁、FOR UPDATE、状态机 | 上传先写 MinIO 后写 DB，DB 失败补偿删对象；删除先删 DB 再删 MinIO，失败记审计标记；状态流转用行锁防并发 | [详情](storage-and-consistency.md)
 - 前端坑、ArchiveDetail 状态按钮、payload、jsdom Blob、el-dialog、favicon、Vitest | 状态按钮配置对象不能整体当 action 提交（曾致 400）；jsdom 无 Blob.text 用 FileReader；对话框内容需 nextTick | [详情](frontend-pitfalls.md)
+- 演示数据、demo_seed、公开数据、合成证件号、MinIO 补偿、12000 档案 | 公开数据快照 + 合成敏感字段；确定性生成经状态机校验；先传 MinIO 后单事务批量写库，失败补偿；--reset 保留用户/险种且生产禁用 | [详情](demo-data-seeding.md)

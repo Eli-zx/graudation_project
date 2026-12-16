@@ -119,6 +119,22 @@ uv run python -m app.seed       # 重新初始化权限、角色、险种与默�
 
 普通用户可在登录页自行注册，注册后状态为「待审核」，需管理员在「系统管理 → 用户管理」审核并分配角色后方可登录。
 
+## 演示数据
+
+用于让档案列表、检索、统计看板、审计日志、预览下载在本地演示时具备真实体量。前提：已完成「启动中间件 → 启动后端」中的迁移与 `app.seed` 初始化。
+
+```bash
+cd backend
+uv run python -m app.demo_seed --archives 12000
+```
+
+- 默认生成 **12,000 份合同档案**（约 5,600 张保单、4,700 位客户、24 个月登记时间、32,000+ 条状态流转记录、41,000+ 条审计日志），覆盖 4 种档案状态、4 种类别、5 种文件格式、4 种证件类型、10 个险种与用户三态；同时向 MinIO 写入对应的真实小文件（PDF/OFD/JPG/PNG，约 121 MB，耗时约 3 分钟），可在页面实际预览与下载。
+- 默认**追加**写入；相同 `--seed`（默认 `20261217`）的演示数据已存在时会中止并提示。可选参数：`--archives N`（1~50000）、`--seed N`、`--reset`。
+- `--reset` 会先打印待清理行数，再清空全部业务表（`customers` / `policies` / `contract_archives` / `archive_status_logs` / `audit_logs`）及数据库记录对应的 MinIO 原件与 OFD 预览缓存后重新生成，**保留用户/角色/权限/险种**；该操作不可恢复，会删除原有全部业务数据（包括联调/自建档案），执行前请确认；`ENVIRONMENT=production` 时禁止执行。
+- 演示用户：新增 12 个（6 业务 + 2 理赔 + 2 客服 + 1 待审核 + 1 停用），初始密码取环境变量 `DEMO_USER_PASSWORD`（需满足密码策略），未设置则随机生成且不打印；所有演示用户首次登录需改密。未设置环境变量时如需登录演示账号，可由管理员在「用户管理」中重置密码。
+- 数据来源与隐私：仅使用公开非敏感数据快照（公开中文姓名语料、公开行政区划代码、公开上市公司简称、通用险种名），详见 [backend/app/demo_data/SOURCE.md](backend/app/demo_data/SOURCE.md)；身份证号/统一社会信用代码按国标校验位随机合成、手机号使用示例号段，未采集任何真实个人隐私数据；合成号码可能偶然与真实号码相同，但不对应任何真实主体。
+- 提示：全库超过 10,000 行时，统计看板不带筛选条件导出会返回 `EXPORT_TOO_LARGE`（符合导出上限设计），请加筛选条件后导出。
+
 ## 测试与质量门禁
 
 均在仓库根目录执行：
@@ -172,6 +188,6 @@ cd frontend && npm run build
 
 ## 过程文档
 
-- 需求与设计：`.claude/prds/`、`.claude/specs/insurance-contract-archive/`（`spec.md`、`tasks.md`、`log.md`）
+- 需求与设计：`.claude/prds/`、`.claude/specs/insurance-contract-archive/`（`spec.md`、`tasks.md`、`log.md`）、`.claude/specs/demo-data-seeding/`（演示数据 Spec / tasks / log）
 - 开发规范：`.claude/rules/`
 - 经验归档：`.claude/knowledge/INDEX.md`

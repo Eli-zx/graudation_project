@@ -59,5 +59,14 @@
 - 业务仓储协议（`CustomerRepository`/`InsuranceProductRepository`/`PolicyRepository`/`ArchiveRepository`/`StatusLogRepository`/`AuditRepository`）本任务只定义接口，实现分别在 T7/T10 补齐。
 - 验收：`pytest tests/integration/test_user_rbac_repos.py -q` 9 passed（用户 CRUD/分页/通配符转义、角色替换与查询、未知角色 FK 冲突、多角色权限并集、admin 恒全权限、角色权限全量替换去重、活跃管理员计数）；`pytest tests/ -q` 155 passed；`ruff`、`mypy app`（23 files）通过。
 
+## T6 安全工具与认证依赖
+
+- 新增 `app/core/security.py`：`hash_password`/`verify_password`（bcrypt 因子 12，经 `anyio.to_thread.run_sync` 进线程池；非法哈希返回 False）、`create_access_token`/`decode_access_token`（HS256，`{sub: str(user_id), iat, exp, jti}`，`require` 四声明；过期 → `AUTH_TOKEN_EXPIRED`，其它无效 → `AUTH_TOKEN_INVALID`）、`FernetCipher`（解密失败抛 `InfrastructureError`）、`IdNumberHasher`（HMAC-SHA256 hex）。
+- 新增 `app/core/deps.py`：`Actor`（含 `roles`、`permissions`、`role_codes`、`has_permission`（admin 角色恒通过）、`has_any_permission`）、`get_db`（`finally` 中 rollback）、`get_current_user`（HTTPBearer 解析，每次请求查库校验用户状态并加载角色/权限，写 `request.state.user_id` 供访问日志）、`require_permission(*codes, any_of=False)`（先强制改密 423 门禁，再 403 权限判定，白名单 `/api/v1/auth/me`、`/api/v1/auth/password`、`/api/v1/auth/login`）。
+- ruff 的 B008 规则禁止参数默认值中调用 `Depends(...)`/函数：按 FastAPI 推荐改用 `Annotated[T, Depends(...)]` 类型别名（测试中定义模块级别名），未全局忽略规则。
+- 测试中 HS512 算法拒绝用例使用 64 字节密钥避免 PyJWT `InsecureKeyLengthWarning`；纯文本字面量 `.encode("utf-8")` 按 ruff UP012 改为 bytes 字面量。
+- 验收：`pytest tests/unit/test_security.py tests/unit/test_deps_permissions.py -q` 30 passed（bcrypt 往返/非法哈希、JWT 往返/唯一 jti/过期/换密钥/畸形/缺声明/非整数 sub/错误算法、Fernet 往返随机密文/篡改/换密钥、HMAC 确定性与长度；Actor 权限、200/403、admin 绕过、any_of、all、423 门禁、白名单、改密后放行、缺/错 Authorization→401、get_db 不连库）；`pytest tests/ -q` 185 passed；`ruff`、`mypy app`（25 files）通过。
+
+
 
 

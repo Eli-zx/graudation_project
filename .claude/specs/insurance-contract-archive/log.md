@@ -94,6 +94,16 @@
 - ruff B008 对 query 参数默认值 `Query(...)` 告警：改用 `Annotated[T, Query(...)] = default` 写法。
 - 验收：`tests/unit/test_user_rules.py` 18 passed（创建成功/重复/5 组校验、更新资料与清空电话、启用必须有角色/停用可清空、无效角色与不存在用户、不能停用自己、最后管理员保护与双管理员放行、审核规则、重置密码规则、列表分页筛选与详情、角色列表 admin 全权限展示、角色权限替换与审计 added/removed、admin 不可改/无效权限/不存在角色）；`tests/integration/test_user_role_api.py` 7 passed（列表分页/筛选/脱敏/401/403/400、创建用户全流程与改密、审核流程、更新规则含 409/400/404、重置密码、角色权限配置且权限变更对已登录用户下一请求即时生效、审计留痕无密码）；`pytest tests/ -q` 248 passed；`ruff`、`mypy app`（43 files）通过。
 
+## T10 业务仓储与存储接口
+
+- 新增 `domain/storage.py`：`Storage` Protocol（`upload_file`、`download_to_file`、`iter_chunks(object_key, chunk_size=65536)`、`remove_object`、`object_exists`）；实现失败统一抛 `InfrastructureError`（T12 由 `MinioStorage` 实现，测试用 `FakeStorage`）。
+- 新增基础设施仓储实现：`customer_repo.py`（`SqlAlchemyCustomerRepository`：`get_by_id`/`find_by_identity`/`create`/`search`，姓名 LIKE 转义 `%` `_`）、`product_repo.py`（`list(include_disabled)`/`get_by_id`/`get_by_code`/`get_by_name`/`create`/`update`）、`policy_repo.py`（`get_by_id`/`get_by_number`/`create`/`update`，`update` 不改保单编号）、`archive_repo.py`（`get_by_id`/`get_for_update`（`with_for_update()` 行锁）/`list_by_policy` 登记时间倒序/`create`/`update`/`delete`/`exists_archived_for_policy`）、`status_log_repo.py`（`create`/`list_by_archive` 最新在前/`delete_by_archive`）。
+- `tests/fakes.py` 扩展：`FakeStorage`（内存对象存储，`fail_upload_on_call`/`fail_remove` 可注入失败，记录 `upload_calls`/`removed_keys`）以及 `InMemoryCustomerRepository`、`InMemoryInsuranceProductRepository`、`InMemoryPolicyRepository`、`InMemoryArchiveRepository`、`InMemoryStatusLogRepository`，供后续 T11/T13/T15 单元测试复用。
+- MySQL 8 的 CHECK 约束（`ck_policies_expiry_after_effective`）违反时抛 `OperationalError(3819)` 而非 `IntegrityError`：仓储集成测试按 `OperationalError` 断言；业务服务层仍须先做日期校验返回 `VALIDATION_ERROR`。
+- 行锁测试：两独立会话，会话 A `get_for_update` 持锁期间会话 B 的同方法任务保持阻塞，A commit 后 B 在 5s 内返回（`sleep(0.3)` 仅用于观察阻塞，不是掩盖竞态）；SQLAlchemy 条件列表需标注 `list[ColumnElement[bool]]` 以通过 mypy。
+- 验收：`tests/integration/test_business_repos.py` 7 passed（客户创建/按 `(id_type, id_number_hash)` 查找/姓名与通配符字面量搜索；险种 CRUD 与启停过滤、重复编码冲突；保单 CRUD、编号不可变、重复编号与日期 CHECK 约束；档案 CRUD/列表倒序/已归档判定/更新/删除/对象键唯一冲突；`SELECT ... FOR UPDATE` 行锁阻塞与释放；状态日志创建/倒序查询/按档案删除/外键冲突）；`pytest tests/ -q` 255 passed；`ruff`、`mypy app`（49 files）通过。
+
+
 
 
 

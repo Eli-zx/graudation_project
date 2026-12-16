@@ -6,17 +6,35 @@ from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import replace
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.exc import IntegrityError
 
-from app.domain.entities import AuditLog, Page, Permission, Role, User
+from app.domain.entities import (
+    AuditLog,
+    ContractArchive,
+    Customer,
+    InsuranceProduct,
+    Page,
+    Permission,
+    Policy,
+    Role,
+    StatusLog,
+    User,
+)
 from app.domain.enums import (
+    ArchiveStatus,
     AuditAction,
     AuditResourceType,
     AuditResult,
+    FileCategory,
+    IdType,
+    ProductStatus,
+    StatusAction,
     UserStatus,
 )
+from app.domain.errors import DomainError, ErrorCode, InfrastructureError
 from app.infrastructure.db.base import utcnow
 
 
@@ -237,3 +255,346 @@ class InMemoryAuditRepository:
         self._next_id += 1
         self.records.append(log)
         return log
+
+
+class FakeStorage:
+    """内存对象存储替身（实现 domain.storage.Storage），可注入上传/删除失败。"""
+
+    def __init__(self) -> None:
+        self.objects: dict[str, tuple[bytes, str]] = {}
+        self.upload_calls: list[str] = []
+        self.removed_keys: list[str] = []
+        self.fail_upload_on_call: int | None = None
+        self.fail_remove: bool = False
+
+    async def upload_file(
+        self, object_key: str, file_path: Path, content_type: str
+    ) -> None:
+        self.upload_calls.append(object_key)
+        if (
+            self.fail_upload_on_call is not None
+            and len(self.upload_calls) == self.fail_upload_on_call
+        ):
+            raise InfrastructureError("模拟上传失败")
+        self.objects[object_key] = (file_path.read_bytes(), content_type)
+
+    def _data(self, object_key: str) -> bytes:
+        if object_key not in self.objects:
+            raise InfrastructureError("对象不存在")
+        return self.objects[object_key][0]
+
+    async def download_to_file(self, object_key: str, dest_path: Path) -> None:
+        dest_path.write_bytes(self._data(object_key))
+
+    async def iter_chunks(
+        self, object_key: str, chunk_size: int = 65536
+    ) -> AsyncIterator[bytes]:
+        data = self._data(object_key)
+        for offset in range(0, len(data), chunk_size):
+            yield data[offset : offset + chunk_size]
+
+    async def remove_object(self, object_key: str) -> None:
+        if self.fail_remove:
+            raise InfrastructureError("模拟删除失败")
+        self.objects.pop(object_key, None)
+        self.removed_keys.append(object_key)
+
+    async def object_exists(self, object_key: str) -> bool:
+        return object_key in self.objects
+
+
+class InMemoryCustomerRepository:
+    def __init__(self) -> None:
+        self._customers: dict[int, Customer] = {}
+        self._next_id = 1
+
+    async def get_by_id(self, customer_id: int) -> Customer | None:
+        return self._customers.get(customer_id)
+
+    async def find_by_identity(
+        self, id_type: IdType, id_number_hash: str
+    ) -> Customer | None:
+        for customer in self._customers.values():
+            if customer.id_type is id_type and customer.id_number_hash == id_number_hash:
+                return customer
+        return None
+
+    async def create(
+        self,
+        *,
+        name: str,
+        id_type: IdType,
+        id_number_encrypted: str,
+        id_number_hash: str,
+        id_number_masked: str,
+        phone: str | None,
+        created_by: int,
+    ) -> Customer:
+        now = utcnow()
+        customer = Customer(
+            id=self._next_id,
+            name=name,
+            id_type=id_type,
+            id_number_encrypted=id_number_encrypted,
+            id_number_hash=id_number_hash,
+            id_number_masked=id_number_masked,
+            phone=phone,
+            created_by=created_by,
+            created_at=now,
+            updated_at=now,
+        )
+        self._customers[customer.id] = customer
+        self._next_id += 1
+        return customer
+
+    async def search(
+        self,
+        *,
+        keyword: str | None = None,
+        id_type: IdType | None = None,
+        id_number_hash: str | None = None,
+        limit: int = 20,
+    ) -> list[Customer]:
+        if keyword is None and id_type is None and id_number_hash is None:
+            return []
+        results = sorted(self._customers.values(), key=lambda c: c.id)
+        if keyword:
+            lowered = keyword.strip().lower()
+            results = [c for c in results if lowered in c.name.lower()]
+        if id_type is not None:
+            results = [c for c in results if c.id_type is id_type]
+        if id_number_hash is not None:
+            results = [c for c in results if c.id_number_hash == id_number_hash]
+        return results[: max(1, limit)]
+
+
+class InMemoryInsuranceProductRepository:
+    def __init__(self) -> None:
+        self._products: dict[int, InsuranceProduct] = {}
+        self._next_id = 1
+
+    async def list(self, *, include_disabled: bool = False) -> list[InsuranceProduct]:
+        products = sorted(self._products.values(), key=lambda p: p.id)
+        if not include_disabled:
+            products = [p for p in products if p.status is ProductStatus.ACTIVE]
+        return products
+
+    async def get_by_id(self, product_id: int) -> InsuranceProduct | None:
+        return self._products.get(product_id)
+
+    async def get_by_code(self, code: str) -> InsuranceProduct | None:
+        for product in self._products.values():
+            if product.code == code:
+                return product
+        return None
+
+    async def get_by_name(self, name: str) -> InsuranceProduct | None:
+        for product in self._products.values():
+            if product.name == name:
+                return product
+        return None
+
+    async def create(
+        self, *, code: str, name: str, status: ProductStatus = ProductStatus.ACTIVE
+    ) -> InsuranceProduct:
+        now = utcnow()
+        product = InsuranceProduct(
+            id=self._next_id,
+            code=code,
+            name=name,
+            status=status,
+            created_at=now,
+            updated_at=now,
+        )
+        self._products[product.id] = product
+        self._next_id += 1
+        return product
+
+    async def update(self, product: InsuranceProduct) -> InsuranceProduct:
+        if product.id not in self._products:
+            raise DomainError(ErrorCode.NOT_FOUND, "险种不存在")
+        self._products[product.id] = product
+        return product
+
+
+class InMemoryPolicyRepository:
+    def __init__(self) -> None:
+        self._policies: dict[int, Policy] = {}
+        self._next_id = 1
+
+    async def get_by_id(self, policy_id: int) -> Policy | None:
+        return self._policies.get(policy_id)
+
+    async def get_by_number(self, policy_number: str) -> Policy | None:
+        for policy in self._policies.values():
+            if policy.policy_number == policy_number:
+                return policy
+        return None
+
+    async def create(
+        self,
+        *,
+        policy_number: str,
+        product_id: int,
+        policyholder_id: int,
+        insured_id: int,
+        effective_date: Any,
+        expiry_date: Any,
+        remark: str | None,
+        created_by: int,
+    ) -> Policy:
+        now = utcnow()
+        policy = Policy(
+            id=self._next_id,
+            policy_number=policy_number,
+            product_id=product_id,
+            policyholder_id=policyholder_id,
+            insured_id=insured_id,
+            effective_date=effective_date,
+            expiry_date=expiry_date,
+            remark=remark,
+            created_by=created_by,
+            created_at=now,
+            updated_at=now,
+        )
+        self._policies[policy.id] = policy
+        self._next_id += 1
+        return policy
+
+    async def update(self, policy: Policy) -> Policy:
+        if policy.id not in self._policies:
+            raise DomainError(ErrorCode.NOT_FOUND, "保单不存在")
+        existing = self._policies[policy.id]
+        updated = replace(
+            existing,
+            product_id=policy.product_id,
+            effective_date=policy.effective_date,
+            expiry_date=policy.expiry_date,
+            remark=policy.remark,
+            updated_at=utcnow(),
+        )
+        self._policies[policy.id] = updated
+        return updated
+
+
+class InMemoryArchiveRepository:
+    def __init__(self) -> None:
+        self._archives: dict[int, ContractArchive] = {}
+        self._next_id = 1
+
+    async def get_by_id(self, archive_id: int) -> ContractArchive | None:
+        return self._archives.get(archive_id)
+
+    async def get_for_update(self, archive_id: int) -> ContractArchive | None:
+        return self._archives.get(archive_id)
+
+    async def list_by_policy(self, policy_id: int) -> list[ContractArchive]:
+        items = [a for a in self._archives.values() if a.policy_id == policy_id]
+        return sorted(items, key=lambda a: (a.registered_at, a.id), reverse=True)
+
+    async def create(
+        self,
+        *,
+        policy_id: int,
+        contract_name: str,
+        category: FileCategory,
+        original_filename: str,
+        file_ext: str,
+        mime_type: str,
+        file_size: int,
+        sha256: str,
+        object_key: str,
+        status: ArchiveStatus = ArchiveStatus.PENDING_ARCHIVE,
+        registered_by: int,
+        registered_at: datetime,
+        remark: str | None,
+    ) -> ContractArchive:
+        now = utcnow()
+        archive = ContractArchive(
+            id=self._next_id,
+            policy_id=policy_id,
+            contract_name=contract_name,
+            category=category,
+            original_filename=original_filename,
+            file_ext=file_ext,
+            mime_type=mime_type,
+            file_size=file_size,
+            sha256=sha256,
+            object_key=object_key,
+            preview_object_key=None,
+            status=status,
+            registered_by=registered_by,
+            registered_at=registered_at,
+            archived_at=None,
+            remark=remark,
+            created_at=now,
+            updated_at=now,
+        )
+        self._archives[archive.id] = archive
+        self._next_id += 1
+        return archive
+
+    async def update(self, archive: ContractArchive) -> ContractArchive:
+        if archive.id not in self._archives:
+            raise DomainError(ErrorCode.NOT_FOUND, "合同档案不存在")
+        existing = self._archives[archive.id]
+        updated = replace(
+            existing,
+            contract_name=archive.contract_name,
+            category=archive.category,
+            preview_object_key=archive.preview_object_key,
+            status=archive.status,
+            archived_at=archive.archived_at,
+            remark=archive.remark,
+            updated_at=utcnow(),
+        )
+        self._archives[archive.id] = updated
+        return updated
+
+    async def delete(self, archive_id: int) -> None:
+        self._archives.pop(archive_id, None)
+
+    async def exists_archived_for_policy(self, policy_id: int) -> bool:
+        return any(
+            a.policy_id == policy_id and a.status is ArchiveStatus.ARCHIVED
+            for a in self._archives.values()
+        )
+
+
+class InMemoryStatusLogRepository:
+    def __init__(self) -> None:
+        self._logs: dict[int, StatusLog] = {}
+        self._next_id = 1
+
+    async def create(
+        self,
+        *,
+        archive_id: int,
+        from_status: ArchiveStatus | None,
+        to_status: ArchiveStatus,
+        action: StatusAction,
+        reason: str | None,
+        operator_id: int,
+        created_at: datetime,
+    ) -> StatusLog:
+        log = StatusLog(
+            id=self._next_id,
+            archive_id=archive_id,
+            from_status=from_status,
+            to_status=to_status,
+            action=action,
+            reason=reason,
+            operator_id=operator_id,
+            created_at=created_at,
+        )
+        self._logs[log.id] = log
+        self._next_id += 1
+        return log
+
+    async def list_by_archive(self, archive_id: int) -> list[StatusLog]:
+        items = [log for log in self._logs.values() if log.archive_id == archive_id]
+        return sorted(items, key=lambda log: (log.created_at, log.id), reverse=True)
+
+    async def delete_by_archive(self, archive_id: int) -> None:
+        for log_id in [lid for lid, log in self._logs.items() if log.archive_id == archive_id]:
+            del self._logs[log_id]

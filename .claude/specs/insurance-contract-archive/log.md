@@ -254,6 +254,32 @@
 - `router/index.js`：四个系统管理路由全部切换为真实页面（懒加载），删除不再使用的 `PlaceholderView.vue`；全部 11 个业务/系统页面与 6 个认证/异常页均已就位。
 - 验收：`cd frontend && npm test -- --run` → 14 个测试文件 90 passed；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 13.66s`）。
 
+## T26 联调收尾与文档归档
+
+- 浏览器联调（Playwright，后端 127.0.0.1:8000 + 前端 127.0.0.1:5173，Compose 中的开发库 `insurance_archive`）：
+  1. 未登录访问 `/` 重定向 `/login?redirect=/`；`admin` 使用种子初始密码登录后被强制跳 `/change-password`（warning 提示），改密成功后跳 `/archives`；主布局侧边菜单与空表格正常渲染。
+  2. 业务登记向导：切到「已有保单补充上传」→ 查询保单 `P-UI-20261217-1` 显示脱敏摘要 → 下一步上传 `smoke_contract.pdf`（默认合同名取文件名去扩展名，改为「UI联调主合同」）→ 提交生成档案 id=1（待归档）→ 查看详情。
+  3. 档案详情：脱敏证件号、SHA-256、状态「待归档」、操作按钮与状态时间线（登记）正常；点击「归档确认」→ 确认后报 400 参数校验失败。定位为 `ArchiveDetail.vue` 把 `ARCHIVE_STATUS_ACTIONS` 配置对象整体当 `action` 提交（见下）。
+  4. 修复后：详情页「归档确认」成功（已归档，按钮变为退回待归档/作废，时间线新增归档确认）；「退回待归档」弹原因对话框，填原因提交成功（状态回到待归档，时间线记录原因「浏览器联调退回」）。
+  5. 档案列表：默认显示 1 条档案；带 `policy_number=P-UI-20261217-1&status=pending_archive` 查询回填筛选并命中；列表「预览」打开弹窗并加载 blob PDF。
+  6. 统计看板：4 张 ECharts 图表 canvas 正常渲染，状态卡片计数（待归档 1）与接口一致。
+  7. 系统管理：用户管理（admin 列表）、角色权限设置（4 角色卡片与权限点勾选）、险种字典（5 险种）、审计日志（9 条，含预览/状态流转）均正常渲染。
+  8. 修复后页面控制台 0 个 error（历史 2 条为修复前的 favicon 404 与 400）；后端访问日志全部 200，`backend/logs/app.log` 50 条访问日志，无密码/Token 泄漏。
+- 联调 bug 修复：`ArchiveDetail.vue::executeStatusAction` 原 `const payload = { action }`（`action` 为配置对象）导致 400；新增纯函数 `frontend/src/utils/archiveActions.js::buildStatusPayload(actionConfig, reason)` 取 `actionConfig?.action` 并 trim 可选 reason，`ArchiveDetail.vue` 改用该函数；新增回归测试 `frontend/src/utils/__tests__/archiveActions.spec.js`（3 项）。
+- 其他小修：`frontend/index.html` 增加 `<link rel="icon" href="data:," />` 消除 favicon 404；`.gitignore` 增加 `.playwright-mcp/`（浏览器联调产物与样例 PDF 不入库）。
+- 文档：新增根 `README.md`（结构、快速开始、默认管理员说明不含真实密码、门禁命令、功能、安全要点、常见问题）；`.env.example` 终检覆盖 `config.py` 全部必填字段；新增 `.claude/knowledge/INDEX.md` 与 7 篇主题归档；`tasks.md` T1~T26 全部勾选；`spec.md` 状态更新为已完成。
+- 最终门禁：后端 `ruff` All checks passed、`mypy app` 80 files 无问题、`pytest --cov=app.domain --cov=app.services --cov-fail-under=80` → 423 passed，覆盖率 96.49%（stats_service.py 77% 低于单文件但总覆盖达标）；前端 `npm test -- --run` → 15 文件 93 passed、`npm run lint` 无错误无警告、`npm run build` 成功（`✓ built in 13.54s`，仅有 >500kB chunk 体积提示，非错误）。
+- 本地联调环境备注：开发库 admin 密码在联调中改为本机临时密码（不入库/不写入文档）；本地新增测试保单 `P-UI-20261217-1` 与档案 id=1（状态待归档）。
+- 审查整改（两阶段只读子代理审查后）：README 补齐停止/重置步骤与 FAQ（Python 版本、Docker 未启动、端口占用）；`.env.example` 中 `JWT_SECRET_KEY`/`ID_HASH_SECRET`/`ADMIN_PASSWORD` 占位值改为故意不满足校验（`change-me`），避免复制后漏改即以弱密钥启动。
+- DoD 清单：
+  - [x] 相关测试全部通过（后端 423 passed，前端 15 文件 93 passed），附真实命令与输出摘要
+  - [x] lint / 类型检查通过（ruff All checks passed、mypy 80 files 无问题、eslint 无错误无警告）
+  - [x] 构建通过（`npm run build` ✓ built in 13.54s）
+  - [x] 日志检查：控制台 + `backend/logs/app.log` 双输出、无报错、已脱敏
+  - [x] 前端页面已用 Playwright 浏览器验证主流程（登录/强制改密 → 业务登记上传 → 详情与状态流转 → 检索与预览 → 统计看板 → 系统管理四页），修复状态按钮 payload bug 并复验
+  - [x] 两阶段审查通过（Spec 符合性 + 代码质量/安全，只读子代理）；敏感代码安全复查通过（无密钥泄漏、上传/下载/权限/审计链路复查）
+  - [x] Spec / tasks / log 已同步（spec 状态已完成、tasks T1~T26 全勾选），Knowledge 已归档（INDEX + 7 篇）；无无关改动、无敏感信息
+
 
 
 

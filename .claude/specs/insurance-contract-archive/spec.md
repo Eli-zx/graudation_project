@@ -1,6 +1,6 @@
 # Spec: 保险合同电子归档系统
 
-> 状态：**第 1~3 段已确认**（第 1 段按用户要求已改为全异步：asyncmy + AsyncSession）；**第 4 段已生成**（测试计划、安全评估、性能与风险、部署回滚），待用户确认；`tasks.md`（T1~T26）已生成。**当前处于 HARD-GATE：批准前不写任何代码。**
+> 状态：**已完成**。4 段 Spec 均已确认（第 1 段按用户要求已改为全异步：asyncmy + AsyncSession）；`tasks.md` T1~T26 全部完成并验收；联调收尾与文档归档见 [log.md](log.md) 与 `.claude/knowledge/INDEX.md`。
 > 需求依据：[PRD](../../prds/insurance-contract-archive.prd.md)
 
 ## 1. 背景与目标 / 范围 / 非目标

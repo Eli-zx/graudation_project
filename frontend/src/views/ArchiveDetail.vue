@@ -292,6 +292,7 @@ import {
   ID_TYPES,
 } from '@/utils/constants'
 import { saveBlob } from '@/utils/download'
+import { buildStatusPayload } from '@/utils/archiveActions'
 import { extractErrorMessage, formatDateTime, formatFileSize } from '@/utils/formatting'
 
 const EDITABLE_STATUSES = ['pending_archive', 'pending_correction']
@@ -408,12 +409,11 @@ async function submitEdit() {
   }
 }
 
-async function executeStatusAction(action, reason) {
+async function executeStatusAction(actionConfig, reason) {
   if (!detail.value) return
   statusSubmitting.value = true
   try {
-    const payload = { action }
-    if (reason) payload.reason = reason
+    const payload = buildStatusPayload(actionConfig, reason)
     detail.value = await changeStatus(detail.value.id, payload)
     ElMessage.success('状态已更新')
     reasonVisible.value = false

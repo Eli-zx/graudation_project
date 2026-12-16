@@ -294,10 +294,10 @@ class FakeStorage:
             yield data[offset : offset + chunk_size]
 
     async def remove_object(self, object_key: str) -> None:
+        self.removed_keys.append(object_key)
         if self.fail_remove:
             raise InfrastructureError("模拟删除失败")
         self.objects.pop(object_key, None)
-        self.removed_keys.append(object_key)
 
     async def object_exists(self, object_key: str) -> bool:
         return object_key in self.objects

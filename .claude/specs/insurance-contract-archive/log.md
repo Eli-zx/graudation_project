@@ -121,6 +121,17 @@
 - 测试坑：Python 原始字符串 `r"...\x00..."` 是 4 个普通字符而非 NUL 控制字符，控制字符清洗用例需用普通字符串 `"\\...\x00..."`。
 - 验收：`tests/unit/test_validator.py` 26 passed（PDF/PNG/JPG/OFD 成功校验与 SHA-256、3 字节分块读取内容与哈希一致、超限流式中止与临时文件清理、恰好上限通过、空文件、4 类伪造内容、4 类非法类型不落盘、流式路径文件名清洗与控制字符、8 组 `sanitize_filename`、255 截断）；`tests/integration/test_minio_storage.py` 4 passed（真实 MinIO 建桶幂等、上传/下载/分块读取/存在性/删除幂等、缺失对象抛 `InfrastructureError`、约 1MB 对象往返）；`pytest tests/ -q` 301 passed；`ruff`、`mypy app`（62 files）通过。
 
+## T13 多文件上传流水线与接口
+
+- 新增 `schemas/archive.py`（`UploadMetadata`：`contract_name` 1~200、`category: FileCategory`、`remark` ≤500；`ArchiveOut` 不含 `object_key`/`preview_object_key` 等内部存储键）、`services/archive_service.py`（`ArchiveUploadSpec`、`MAX_FILES_PER_UPLOAD=10`、`upload_archives`、`_compensate_storage`）。
+- 新增 `api/v1/deps.py`：`get_storage(settings) -> Storage` 构造 `MinioStorage`，`StorageDep = Annotated[Storage, Depends(get_storage)]`；集成测试通过 `app.dependency_overrides[get_storage] = lambda: FakeStorage()` 注入内存存储。
+- `api/v1/policies.py` 新增 `POST /api/v1/policies/{policy_id}/archives`（201，`archive:create`）：multipart 字段 `metadata`（JSON 字符串数组，`TypeAdapter(list[UploadMetadata])` 校验，JSON/校验失败统一 400 `VALIDATION_ERROR` 字段 `metadata`）+ 可重复 `files`；调用 `archive_service.upload_archives` 返回档案列表。
+- 流水线（全成全败）：校验保单存在 → 校验数量（1~10 且与 metadata 相等）与元数据 → 全部文件 `stream_to_temp_and_validate`（任一失败整批拒绝、无任何对象上传）→ 依次 `storage.upload_file` 到 `contracts/{UTC yyyy}/{mm}/{uuid4().hex}` → 单事务插入 N 条档案（`pending_archive`）与 N 条 `archive_status_logs`（`register`，from NULL）及 N 条 `archive_upload` 审计（detail 含 `policy_id`/`archive_id`/`original_filename`/`file_size`/`sha256_prefix` 前 12 位）→ `session.commit()`；上传失败或 DB 写入/提交失败均逆序补偿删除本次已上传对象后重抛；`finally` 清理全部临时文件。
+- `main.py` lifespan：启动时 `setup_logging` 后按配置构造 `MinioStorage` 并 `ensure_bucket()`，关闭时 `dispose_engine()`；实测 uvicorn 启动正常、`/health` 200。
+- 踩坑：loguru 在 `except` 中使用 `.opt(exception=True)` 记录的是当前活动异常（上传失败），补偿删除失败应改为 `except Exception as exc: logger.opt(exception=exc)`；`FakeStorage.remove_object` 先记录 `removed_keys` 再按 `fail_remove` 抛错，便于断言「尝试删除但残留」；ORM 状态日志模型类名为 `ArchiveStatusLog`（测试导入需别名 `StatusLogModel`）；对象键前缀 `contracts/` 本身包含 `contract`，测试断言应检查完整文件名而非子串 `contract`。
+- 验收：`tests/unit/test_upload_service.py` 14 passed（成功多类型入库+对象内容/状态日志/审计/临时清理、校验失败零上传、第 2 个上传失败补偿首个对象、DB 第 2 条失败补偿全部、commit 失败补偿、删除也失败不掩盖原始异常、7 组元数据/文件校验、超 10 个与保单不存在、OFD 与文件名清洗）；`tests/integration/test_upload_api.py` 3 passed（201 多文件上传与 DB 档案/状态日志/审计校验、保单详情含档案、9 类校验/414/422/413/404/403 错误且存储无残留、存储第 2 个失败返回 500 且补偿清理后重试成功）；`pytest tests/ -q` 318 passed；`ruff`、`mypy app`（65 files）通过。
+
+
 
 
 

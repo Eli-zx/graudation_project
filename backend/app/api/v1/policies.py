@@ -2,14 +2,19 @@
 
 from __future__ import annotations
 
+import json
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Request, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, UploadFile, status
+from pydantic import TypeAdapter
+from pydantic import ValidationError as PydanticValidationError
 
+from app.api.v1.deps import StorageDep
 from app.core.deps import Actor, AppSettings, DbSession, require_permission
 from app.core.security import FernetCipher, IdNumberHasher
-from app.domain.entities import Customer
+from app.domain.entities import ContractArchive, Customer
 from app.domain.enums import PermissionCode
+from app.domain.errors import DomainError, ErrorCode
 from app.infrastructure.db.repositories.archive_repo import SqlAlchemyArchiveRepository
 from app.infrastructure.db.repositories.audit_repo import SqlAlchemyAuditRepository
 from app.infrastructure.db.repositories.customer_repo import SqlAlchemyCustomerRepository
@@ -17,6 +22,10 @@ from app.infrastructure.db.repositories.policy_repo import SqlAlchemyPolicyRepos
 from app.infrastructure.db.repositories.product_repo import (
     SqlAlchemyInsuranceProductRepository,
 )
+from app.infrastructure.db.repositories.status_log_repo import (
+    SqlAlchemyStatusLogRepository,
+)
+from app.schemas.archive import ArchiveOut, UploadMetadata
 from app.schemas.common import iso_utc, ok
 from app.schemas.policy import (
     ArchiveBrief,
@@ -28,7 +37,8 @@ from app.schemas.policy import (
     RegisterPolicyRequest,
     UpdatePolicyRequest,
 )
-from app.services import policy_service
+from app.services import archive_service, policy_service
+from app.services.archive_service import ArchiveUploadSpec
 from app.services.policy_service import CustomerInput, PolicyDetail
 
 router = APIRouter(prefix="/policies", tags=["policies"])
@@ -42,6 +52,31 @@ ArchiveViewActor = Annotated[
 ArchiveUpdateActor = Annotated[
     Actor, Depends(require_permission(PermissionCode.ARCHIVE_UPDATE.value))
 ]
+
+_metadata_adapter: TypeAdapter[list[UploadMetadata]] = TypeAdapter(list[UploadMetadata])
+
+
+def _archive_out(archive: ContractArchive) -> ArchiveOut:
+    return ArchiveOut(
+        id=archive.id,
+        policy_id=archive.policy_id,
+        contract_name=archive.contract_name,
+        category=archive.category.value,
+        original_filename=archive.original_filename,
+        file_ext=archive.file_ext,
+        mime_type=archive.mime_type,
+        file_size=archive.file_size,
+        sha256=archive.sha256,
+        status=archive.status.value,
+        registered_by=archive.registered_by,
+        registered_at=iso_utc(archive.registered_at),
+        archived_at=(
+            iso_utc(archive.archived_at) if archive.archived_at is not None else None
+        ),
+        remark=archive.remark,
+        created_at=iso_utc(archive.created_at),
+        updated_at=iso_utc(archive.updated_at),
+    )
 
 
 def _client_ip(request: Request) -> str | None:
@@ -137,6 +172,54 @@ async def register_policy(
         request_id=_request_id(request),
     )
     return ok(_policy_out(detail).model_dump())
+
+
+@router.post("/{policy_id}/archives", status_code=status.HTTP_201_CREATED)
+async def upload_archives(
+    policy_id: int,
+    request: Request,
+    actor: ArchiveCreateActor,
+    session: DbSession,
+    storage: StorageDep,
+    settings: AppSettings,
+    metadata: Annotated[str, Form(...)],
+    files: Annotated[list[UploadFile], File(...)],
+) -> dict[str, object]:
+    try:
+        parsed = json.loads(metadata)
+        items = _metadata_adapter.validate_python(parsed)
+    except (json.JSONDecodeError, PydanticValidationError) as exc:
+        message = "metadata 格式不正确"
+        raise DomainError(
+            ErrorCode.VALIDATION_ERROR,
+            message,
+            errors=[{"field": "metadata", "message": message}],
+        ) from exc
+
+    specs = [
+        ArchiveUploadSpec(
+            contract_name=item.contract_name,
+            category=item.category,
+            remark=item.remark,
+        )
+        for item in items
+    ]
+    archives = await archive_service.upload_archives(
+        session,
+        policy_id=policy_id,
+        specs=specs,
+        uploads=files,
+        actor=actor,
+        policy_repo=SqlAlchemyPolicyRepository(session),
+        archive_repo=SqlAlchemyArchiveRepository(session),
+        status_log_repo=SqlAlchemyStatusLogRepository(session),
+        audit_repo=SqlAlchemyAuditRepository(session),
+        storage=storage,
+        max_bytes=settings.max_upload_size_bytes,
+        ip_address=_client_ip(request),
+        request_id=_request_id(request),
+    )
+    return ok([_archive_out(archive).model_dump() for archive in archives])
 
 
 @router.get("/lookup")

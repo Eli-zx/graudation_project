@@ -13,6 +13,8 @@ from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.core.middleware import AccessLogMiddleware, RequestIdMiddleware
+from app.infrastructure.db.session import dispose_engine
+from app.infrastructure.storage.minio_storage import MinioStorage
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -21,7 +23,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         setup_logging(app_settings)
-        yield
+        storage = MinioStorage(
+            endpoint=app_settings.minio_endpoint,
+            access_key=app_settings.minio_root_user,
+            secret_key=app_settings.minio_root_password,
+            bucket=app_settings.minio_bucket,
+            secure=app_settings.minio_secure,
+        )
+        await storage.ensure_bucket()
+        try:
+            yield
+        finally:
+            await dispose_engine()
 
     app = FastAPI(
         title=app_settings.app_name,

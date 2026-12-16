@@ -7,7 +7,9 @@ from typing import Annotated
 from fastapi import Depends
 
 from app.core.deps import AppSettings
+from app.domain.ofd import OfdConverter
 from app.domain.storage import Storage
+from app.infrastructure.ofd.converter import EasyOfdConverter
 from app.infrastructure.storage.minio_storage import MinioStorage
 
 
@@ -21,4 +23,9 @@ def get_storage(settings: AppSettings) -> Storage:
     )
 
 
+def get_ofd_converter() -> OfdConverter:
+    return EasyOfdConverter()
+
+
 StorageDep = Annotated[Storage, Depends(get_storage)]
+OfdConverterDep = Annotated[OfdConverter, Depends(get_ofd_converter)]

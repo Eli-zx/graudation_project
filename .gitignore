@@ -33,6 +33,10 @@ frontend/.vite/
 logs/
 *.log
 
+# easyofd 解析失败时在当前目录遗留的临时文件/目录（{pid}_{uuid}）
+backend/[0-9]*_*.ofd
+backend/[0-9]*_*-*-*-*-*/
+
 # 编辑器 / 系统
 .idea/
 .vscode/

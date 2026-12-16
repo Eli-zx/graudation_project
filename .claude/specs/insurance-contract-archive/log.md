@@ -36,3 +36,16 @@
 - `StatusAction.REGISTER` 仅用于登记初始流转记录，不进入 `TRANSITIONS`，对任何现有状态执行都抛 `ARCHIVE_INVALID_TRANSITION`。
 - 验收：`pytest tests/unit -q` 114 passed（状态机全组合、脱敏/证件/密码边界、文件魔数与伪造扩展名、错误目录）；`pytest tests/ -q` 120 passed；`ruff`、`mypy app`（15 files）通过。
 
+## T4 统一异常处理、日志与 request_id 中间件
+
+- 中间件用纯 ASGI 实现（非 `BaseHTTPMiddleware`），避免后续文件流式下载/预览被缓冲；`add_middleware` 顺序为 AccessLog（先）→ RequestId → CORS（最后，最外层），在 `main.py` 注释说明。
+- 错误响应统一 `{code, message, request_id[, errors]}` 并带 `X-Request-Id` 响应头；`InfrastructureError` 的内部 detail 只进日志，响应固定为通用 500 `INTERNAL_ERROR`。
+- 未预期异常由 Starlette `ServerErrorMiddleware` 在外层兜底：异常离开 RequestId 中间件后 contextvar 已重置，处理器改为从 `request.state.request_id` 取 request_id 并显式 `bind(request_id=...)` 写日志。
+- 测试通用 500 处理器时 httpx `ASGITransport(raise_app_exceptions=False)`，否则 Starlette 发送 500 响应后会继续抛出原异常。
+- loguru patcher 初次实现时 `logger.configure(extra={"request_id": "-"})` 使 extra 的默认值恒为真，覆盖了 contextvar 注入；改为不设默认 extra，由 patcher 统一补 `request_id = contextvar 或 "-"`，并递归脱敏 extra 中的 password/secret/token/authorization/id_number 键。
+- `logger.configure(patcher=...)` 的 mypy 类型为 `Callable[[Record], None]`，patcher 参数用 `Any` 消除类型不兼容。
+- 访问日志只记录 `method/path/status/duration_ms/user_id/request_id`，不记录请求体与查询串；`user_id` 由认证依赖后续写入 `request.state.user_id`，中间件读取 scope state。
+- 测试中 `X-Request-Id` 非法值用例不能用中文（HTTP 头仅 ASCII），改为 ASCII 非法字符。
+- 验收：`pytest tests/unit -q` 140 passed、`pytest tests/ -q` 146 passed；`ruff`、`mypy app`（18 files）通过；uvicorn 实测 `/health` 200，未知路径返回 404 统一体且回显 `X-Request-Id: smoke-404`，`backend/logs/app.log` 记录两条访问日志（含 request_id、耗时）。
+
+

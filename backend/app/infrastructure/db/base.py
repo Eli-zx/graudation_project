@@ -20,8 +20,8 @@ NAMING_CONVENTION = {
 
 
 def utcnow() -> datetime:
-    """当前 UTC 时间（naive），用于 DATETIME 列。"""
-    return datetime.now(UTC).replace(tzinfo=None)
+    """当前 UTC 时间（naive，精确到秒），与 MySQL DATETIME(0) 的存储精度一致。"""
+    return datetime.now(UTC).replace(tzinfo=None, microsecond=0)
 
 
 class Base(DeclarativeBase):

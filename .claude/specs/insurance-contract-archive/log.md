@@ -48,4 +48,16 @@
 - 测试中 `X-Request-Id` 非法值用例不能用中文（HTTP 头仅 ASCII），改为 ASCII 非法字符。
 - 验收：`pytest tests/unit -q` 140 passed、`pytest tests/ -q` 146 passed；`ruff`、`mypy app`（18 files）通过；uvicorn 实测 `/health` 200，未知路径返回 404 统一体且回显 `X-Request-Id: smoke-404`，`backend/logs/app.log` 记录两条访问日志（含 request_id、耗时）。
 
+## T5 领域实体、仓储接口与用户/RBAC 仓储实现
+
+- 新增 `domain/entities.py`（不可变 `frozen dataclass` 实体 + `Page[T]`，状态/类别字段全部用领域枚举）、`domain/repositories.py`（全部仓储 `Protocol`，异步方法，不暴露框架类型；仓储不 commit，事务归应用层）。
+- 新增基础设施仓储：`infrastructure/db/repositories/user_repo.py`（`SqlAlchemyUserRepository`）、`role_repo.py`（`SqlAlchemyRoleRepository`、`SqlAlchemyPermissionRepository`）。
+- 实体/仓储约定：查询不到返回 `None`；`update(entity)` 对不存在记录抛 `DomainError(NOT_FOUND)`；创建时 flush 取 id；用户/角色/权限状态列经 `.value` 落库、读取转回枚举。
+- `get_permission_codes_for_user` 特殊规则：用户拥有 `admin` 角色时直接返回 permission 表全部权限点（即使 role_permissions 未全挂）；多角色时 `SELECT DISTINCT` 取并集。
+- LIKE 查询统一转义 `\`、`%`、`_` 并指定 `escape="\\"`（用户列表按用户名/姓名搜索已覆盖通配符字面量用例）。
+- 时间精度坑：MySQL `DATETIME`（默认 fsp=0）读写会截断微秒，导致 `create()` 返回实体与再查询实体 `created_at` 不等；`utcnow()` 改为截断到秒（`microsecond=0`），全库时间统一秒级。
+- 业务仓储协议（`CustomerRepository`/`InsuranceProductRepository`/`PolicyRepository`/`ArchiveRepository`/`StatusLogRepository`/`AuditRepository`）本任务只定义接口，实现分别在 T7/T10 补齐。
+- 验收：`pytest tests/integration/test_user_rbac_repos.py -q` 9 passed（用户 CRUD/分页/通配符转义、角色替换与查询、未知角色 FK 冲突、多角色权限并集、admin 恒全权限、角色权限全量替换去重、活跃管理员计数）；`pytest tests/ -q` 155 passed；`ruff`、`mypy app`（23 files）通过。
+
+
 

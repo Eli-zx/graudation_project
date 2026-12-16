@@ -225,6 +225,18 @@
 - 测试坑：`ArchiveDetail.vue` 中 `reasonTitle` 同时声明为 ref 与 computed 导致解析报错，删除 ref 声明后通过；预览弹窗测试点击下载会触发 jsdom anchor 导航提示，测试中 spy `HTMLAnchorElement.prototype.click` 消除噪声。
 - 验收：`cd frontend && npm test -- --run` → 12 个测试文件 76 passed（新增 `src/views/__tests__/archiveList.spec.js` 9 项：默认筛选、序列化去空/trim/模糊模式/时间范围 ISO、精确模式与空条件、URL 参数解析、非法参数回退、往返一致、分页排序默认与非法回退、`buildRouteQuery` 省略默认值、`buildListParams`）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.45s`）。
 
+## T23 业务登记向导页
+
+- 新增 `src/api/policies.js`：`lookupPolicy(policyNumber)`（`silent`，页面内联错误）、`registerPolicy(payload)`（`silent`）、`getPolicy`、`updatePolicy`、`uploadArchives(policyId, formData)`（timeout 60s、`silent`；axios 自动生成 multipart boundary）。`src/api/customers.js` 继续提供 `searchCustomers` 供客户表单远程搜索。
+- 新增 `src/utils/uploadValidation.js`（纯函数）：`ALLOWED_EXTENSIONS`、`MAX_UPLOAD_FILES=10`、`MAX_UPLOAD_SIZE_BYTES=20MB`、`getFileExtension`（大小写/路径/无扩展名）、`defaultContractName`（去扩展名）、`isAllowedExtension`、`validateFile`（格式白名单、空文件、大小上限）、`validateFiles`（逐文件行级错误 + 已有数量计入的 10 个上限）、`buildUploadMetadata`（trim contract_name/remark，空备注转 null）。
+- 新增 `src/views/Registration.vue`：`el-steps` 三步向导。
+  - 第 1 步：模式切换「新建保单登记 / 已有保单补充上传」。已有模式：保单编号查询 `lookupPolicy`（`NOT_FOUND` 显示「未找到该保单」），成功后展示保单摘要（编号/险种/投保人/被保险人/生效终止日）再进入下一步；新建模式：保单表单（编号 pattern、险种下拉（仅启用险种，来自 `listProducts`）、生效日/终止日（自定义校验终止日 ≥ 生效日）、备注）+ 投保人/被保险人两个 `CustomerFormFields`；提交时已有客户只发送 `{customer_id}`（匹配后端 `ExistingCustomerRef` `extra="forbid"`），新建客户发送 `{name,id_type,id_number,phone}`（空电话转 null）；`POLICY_NUMBER_EXISTS` 显示切换模式的提示；其余错误取 `errors[0].message` 或 `message` 内联展示。
+  - 第 2 步：保单摘要卡片；`el-upload`（drag、multiple、自动上传关闭、accept 白名单）选文件即校验（复用 `validateFiles`，非法文件/超 10 个给出错误提示并拒绝加入）；每个文件一行元数据（默认合同名称=去扩展名文件名、文件类别默认主合同、备注可选，可移除）；提交时校验至少 1 个文件且合同名称非空，构建 `FormData`（`metadata` JSON 数组 + 多个 `files` 按顺序 append 原文件与文件名）调用 `uploadArchives`，失败展示后端字段错误/消息并保留列表以便移除重试；支持「返回登记首页」重置。
+  - 第 3 步：`el-result` 成功提示 + 本次生成档案表格（合同名称、类别、状态、查看详情），按钮「查看档案列表」「再登记一份保单」。
+- `router/index.js`：`/registration` 由占位组件切换为真实 `Registration.vue`（懒加载）。
+- 验收：`cd frontend && npm test -- --run` → 13 个测试文件 84 passed（新增 `src/utils/__tests__/uploadValidation.spec.js` 8 项：常量、扩展名提取（大小写/路径/无扩展名/隐藏文件）、默认合同名、白名单判定、validateFile 全分支、validateFiles 混合行级错误与 10 个上限（含已有数量）、buildUploadMetadata）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 10.12s`）。
+
+
 
 
 

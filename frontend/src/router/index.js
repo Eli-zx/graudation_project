@@ -11,6 +11,7 @@ import NoPermission from '@/views/NoPermission.vue'
 // T21 起使用 MainLayout；业务页面在 T22~T25 逐一替换为真实页面
 const ArchiveList = () => import('@/views/ArchiveList.vue')
 const ArchiveDetail = () => import('@/views/ArchiveDetail.vue')
+const Registration = () => import('@/views/Registration.vue')
 const PlaceholderView = () => import('@/views/PlaceholderView.vue')
 
 export const routes = [
@@ -46,7 +47,7 @@ export const routes = [
       {
         path: 'registration',
         name: 'Registration',
-        component: PlaceholderView,
+        component: Registration,
         meta: { title: '业务登记', permission: 'archive:create' },
       },
       {

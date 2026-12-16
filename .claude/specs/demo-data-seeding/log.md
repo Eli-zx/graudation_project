@@ -64,5 +64,8 @@
   - `--reset` 额外清理 OFD 预览缓存键 `previews/{sha256}.pdf`、重置前打印待清理行数、report 增加 `reset_objects_removed`；CLI 捕获 `InfrastructureError` 与未预期异常输出友好错误；
   - `company_names.txt` 清除残留 `-UW` 后缀（仍 600 条唯一）；PDF 文档口径改为「引用 CID 字体不嵌入」；Spec 状态分布/险种期限/时间窗口/隐私碰撞说明与实现同步；
   - 集成测试补审计映射（policy_register / archive_update / login_failure）、前置校验与重置保护等用例。
-- 说明：开发库当前 12,001 份档案为整改前（T27-5 首次全量执行）生成；整改后重新执行 `--reset` 全量重建的命令被本地自动权限拦截（不可逆清空业务表），未执行，待用户确认后再重建；现有演示数据功能与规模不受影响，仅缺 `archive_update` 审计动作与个别时间一致性细节。
 - 提交 `T27: 演示数据种子（12,000 份真实感合同档案）` 并打附注标签 `T27`。
+- 用户确认后执行 `cd backend && uv run python -m app.demo_seed --archives 12000 --reset` 重建开发库（耗时 195.9s）：
+  - 清理前输出：`archive_status_logs 32426、audit_logs 41106、contract_archives 12001、policies 5595、customers 4719`；共删除 MinIO 对象 12,002 个（12,001 原件 + 1 个 OFD 预览缓存）。
+  - 重建结果：用户复用 12、险种已存在 10；客户 4,744 / 保单 5,594 / 档案 12,000；状态 待归档 698 / 待补正 819 / 已归档 9,294 / 已作废 1,189；状态日志 32,307；审计日志 42,345；MinIO `contracts/` 12,000 个、`previews/` 0 个。
+  - 核验：审计动作 9 类全部存在（archive_update 1,372、archive_status 20,307、archive_upload 12,000、policy_register 5,594、file_preview 1,200、login_success 1,200、file_download 600、login_failure 60、stats_export 12）；24 个月（2025-01 ~ 2026-12）；`archived_at` 不变式异常 0；原因必填异常 0；客户创建时间晚于保单 0；未来时间 0。原 T26 联调档案已随重置清除。

@@ -1,0 +1,54 @@
+[project]
+name = "insurance-contract-archive-backend"
+version = "0.1.0"
+description = "保险合同电子归档系统后端（FastAPI + SQLAlchemy 2.0 异步）"
+requires-python = ">=3.12,<3.13"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0",
+    "asyncmy>=0.2.9",
+    "alembic>=1.14",
+    "pyjwt>=2.9",
+    "bcrypt>=4.2",
+    "cryptography>=43",
+    "loguru>=0.7",
+    "minio>=7.2",
+    "easyofd",
+    "openpyxl>=3.1",
+    "python-multipart>=0.0.12",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.3",
+    "pytest-asyncio>=0.24",
+    "httpx>=0.28",
+    "pytest-cov>=6.0",
+    "ruff>=0.8",
+    "mypy>=1.13",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+markers = [
+    "ofd_real: 需要真实 easyofd 转换的契约测试",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py312"
+extend-exclude = ["alembic/versions"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B"]
+
+[tool.mypy]
+python_version = "3.12"
+disallow_untyped_defs = true
+warn_unused_ignores = true
+ignore_missing_imports = true
+check_untyped_defs = true

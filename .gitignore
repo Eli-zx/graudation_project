@@ -1,0 +1,45 @@
+# 环境与密钥（禁止入库）
+.env
+.env.*
+!.env.example
+backend/.env
+frontend/.env
+.claude/settings.local.json
+.claude/.claude-model-switch-active.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+backend/.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
+*.egg-info/
+dist/
+build/
+
+# Node
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+*.local
+
+# 日志与运行时
+logs/
+*.log
+
+# 编辑器 / 系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# 本地协作规范与参考文档（仅本地保留，不入库）
+CLAUDE.md
+Spec Coding.md
+指导老师-学生姓名-毕设论文 2026届软件工程 (1)(1).docx

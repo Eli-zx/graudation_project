@@ -67,6 +67,17 @@
 - 测试中 HS512 算法拒绝用例使用 64 字节密钥避免 PyJWT `InsecureKeyLengthWarning`；纯文本字面量 `.encode("utf-8")` 按 ruff UP012 改为 bytes 字面量。
 - 验收：`pytest tests/unit/test_security.py tests/unit/test_deps_permissions.py -q` 30 passed（bcrypt 往返/非法哈希、JWT 往返/唯一 jti/过期/换密钥/畸形/缺声明/非整数 sub/错误算法、Fernet 往返随机密文/篡改/换密钥、HMAC 确定性与长度；Actor 权限、200/403、admin 绕过、any_of、all、423 门禁、白名单、改密后放行、缺/错 Authorization→401、get_db 不连库）；`pytest tests/ -q` 185 passed；`ruff`、`mypy app`（25 files）通过。
 
+## T7 认证用例与接口（注册/登录/me/改密）+ 审计写入
+
+- 新增 `schemas/common.py`（`ok(data)` 统一成功体 `{"code":"OK","message":"ok","data":...}`）、`schemas/auth.py`（注册/登录/改密请求与响应模型；password 长度策略交给领域层给中文提示，Pydantic 只做 max_length=128 防护）、`services/auth_service.py`（`register_user`、`login`、`get_me`、`change_password`、`build_menus`、`UserProfile`/`LoginResult`）、`api/v1/auth.py`、`api/v1/router.py`、`infrastructure/db/repositories/audit_repo.py`（`record` + `list_paged`），并在 `main.py` 挂载 `/api/v1` 路由。
+- 认证服务细节：注册预查用户名 + `begin_nested()` 保存点捕获 `IntegrityError` 转 `USERNAME_EXISTS`；登录用户名不存在时也执行一次 `hash_password` 做时序缓解，密码错误/不存在/待审核/停用均写 `login_failure` 审计并单独提交；密码校验通过后才判断 pending/disabled；成功写 `login_success` 审计；改密校验原密码、新旧不同、密码策略后更新哈希并清 `must_change_password`，写 `password_change` 审计。
+- `Actor` 增加 `phone` 字段（默认 None），`get_current_user` 带入，用于 `/auth/me` 返回。
+- 会话引擎改为按配置懒加载（`get_engine`/`get_sessionmaker`/`dispose_engine`）；原因：`pytest tests/` 采集顺序中 `integration` 先于 `unit` 或反之都会触发 `get_settings` 缓存与模块级引擎提前固定连接串；集成 conftest 覆盖 `DATABASE_URL` 后调用 `get_settings.cache_clear()`，并新增 autouse fixture 在每个用例后 `dispose_engine()`，避免 asyncmy 连接跨事件循环复用。
+- 服务层依赖注入约定：路由构造对应仓储传入服务函数（服务函数签名为 `session + 具名仓储参数`），单元测试用 `tests/fakes.py`（`FakeSession`、`InMemoryUserRepository`、`InMemoryRoleRepository`、`InMemoryPermissionRepository`、`InMemoryAuditRepository`）替换，不触达真实 IO。
+- ORM 模型类名为 `User`（非 `UserModel`），测试导入时用 `from ...models import User as UserModel` 别名。
+- 验收：`tests/unit/test_auth_service.py` 24 passed（注册成功/重复/唯一冲突保存点/7 组校验错误、登录成功 token 与菜单、错密码/未知用户/待审核/停用失败审计、强制改密标记、get_me 与 admin 全菜单、build_menus 过滤、改密成功与 4 组校验错误）；`tests/integration/test_auth_api.py` 7 passed（注册 201 入库与审计、空手机号归一、重复用户名 409/校验 400、待审核→激活完整登录生命周期与权限/菜单、me 与 401/403 停用即时失效、改密全流程、admin 全菜单）；`pytest tests/ -q` 216 passed；`ruff`、`mypy app`（35 files）通过。
+
+
 
 
 

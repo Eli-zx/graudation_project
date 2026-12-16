@@ -9,7 +9,7 @@
 from __future__ import annotations
 
 import os
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from pathlib import Path
 
 import pytest
@@ -49,6 +49,11 @@ from alembic.config import Config  # noqa: E402
 
 from alembic import command  # noqa: E402
 
+# 若采集顺序中单元测试已先触发 get_settings()，清掉缓存以应用测试库配置
+from app.core.config import get_settings  # noqa: E402
+
+get_settings.cache_clear()
+
 # 清表顺序：先子表后父表（同时关闭外键检查，保证稳妥）
 TABLES = (
     "archive_status_logs",
@@ -72,9 +77,18 @@ def alembic_config() -> Config:
 
 
 @pytest.fixture(scope="session", autouse=True)
-def migrated_database() -> AsyncIterator[None]:
+def migrated_database() -> Iterator[None]:
     command.upgrade(alembic_config(), "head")
     yield
+
+
+@pytest.fixture(autouse=True)
+async def dispose_app_engine() -> AsyncIterator[None]:
+    """应用会话引擎的连接绑定事件循环，每个用例结束释放，避免跨事件循环复用连接。"""
+    yield
+    from app.infrastructure.db.session import dispose_engine
+
+    await dispose_engine()
 
 
 @pytest.fixture

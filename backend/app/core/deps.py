@@ -24,7 +24,7 @@ from app.infrastructure.db.repositories.role_repo import (
     SqlAlchemyRoleRepository,
 )
 from app.infrastructure.db.repositories.user_repo import SqlAlchemyUserRepository
-from app.infrastructure.db.session import AsyncSessionLocal
+from app.infrastructure.db.session import get_sessionmaker
 
 # 被强制改密的用户仅可访问这些路径（其余业务路径返回 423 PASSWORD_CHANGE_REQUIRED）
 PASSWORD_CHANGE_ALLOWED_PATHS: frozenset[str] = frozenset(
@@ -51,6 +51,7 @@ class Actor:
     roles: tuple[Role, ...] = ()
     permissions: frozenset[str] = frozenset()
     must_change_password: bool = False
+    phone: str | None = None
 
     @property
     def role_codes(self) -> frozenset[str]:
@@ -66,7 +67,7 @@ class Actor:
 
 async def get_db() -> AsyncIterator[AsyncSession]:
     """每请求一个 AsyncSession；未提交事务在 finally 中回滚，已提交时为空操作。"""
-    async with AsyncSessionLocal() as session:
+    async with get_sessionmaker()() as session:
         try:
             yield session
         finally:
@@ -111,6 +112,7 @@ async def get_current_user(
         roles=roles,
         permissions=permissions,
         must_change_password=user.must_change_password,
+        phone=user.phone,
     )
 
 

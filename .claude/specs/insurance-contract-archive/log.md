@@ -173,6 +173,14 @@
 - 测试修正：`openpyxl` 读回空字符串为 `None`（空归档时间/备注断言用 `in ("", None)`）；以 `=` 开头的文本均会被加 `'` 前缀，非开头等号才不处理；`test_stats_api` 中 `before_audits` 在三次成功导出之后采集，失败超限不写审计应断言总数不变；医疗险（d3/d4）状态下应为待归档 1、待补正 1；`_stats_conditions` 返回的别名类型用 `Any` 消除 mypy join 类型报错。
 - 验收：`tests/unit/test_excel_export.py` 16 passed（表头与工作表名、整行字段映射与 UTC+8 时间、空可选字段与序号递增、9 组公式注入前缀与数字不受影响、工作簿内多字段公式前缀、类别/状态标签全量、UTC+8 跨日）；`tests/integration/test_stats_api.py` 3 passed（6 档案跨 3 个月数据集：看板默认/3 个月趋势/险种过滤/日期范围过滤与 0 补齐和全 4 状态返回、非法 months/date 400；401/403 与业务角色 200；导出响应头、工作簿表头与 6 行内容（公式前缀、脱敏证件号、UTC+8 时间、KB 大小）、按状态/险种过滤导出行数与顺序、超上限 422 且不写审计、`stats_export` 审计行数与摘要不含敏感值）；`pytest tests/ -q` 421 passed；`ruff`、`mypy app`（77 files）通过。
 
+## T18 审计日志查询接口
+
+- 新增 `schemas/audit.py`（`AuditLogOut` 11 字段、`AuditLogListOut`）、`services/audit_service.py`（`list_logs`：username trim 后委托 `AuditRepository.list_paged`，按 `created_at DESC, id DESC` 分页）、`api/v1/audit.py`（`GET /api/v1/audit-logs`，需 `audit:view`）。
+- 查询参数：`username`（包含匹配，仓库内已转义 LIKE 通配符）、`action`（`AuditAction`）、`resource_type`（`AuditResourceType`）、`result`（`AuditResult`）、`date_from`/`date_to`（复用 `parse_datetime_param`：纯日期 from 取 00:00:00、to 取 23:59:59，ISO 带时区转 UTC）、`page`（≥1）、`page_size`（1~100）；非法枚举/时间/分页参数返回 400 `VALIDATION_ERROR` 且 errors 字段名对应参数名。`router.py` 注册 audit 路由。
+- 测试数据构造：先经真实接口产生 register（匿名）、login_failure（未知用户）、user_create、user_approve、user_reset_password、product_create、role_permissions_update 等审计记录，再直接改写 register / login_failure 两条记录的 `created_at` 为 2026-01-15 与 2026-02-15 以稳定验证日期范围（含纯日期当日边界）。
+- 阶段收尾：阶段 A（T1~T9）打 `stage-a` 标签、阶段 B（T10~T18）打 `stage-b` 标签，并将 `dev` 快进合并到 `main` 后推送。
+- 验收：`tests/integration/test_audit_api.py` 2 passed（默认倒序 `(created_at, id)` 与全字段/时间 Z/request_id、响应不含密码与 bcrypt 哈希；username 包含匹配、ghost 失败记录、action/resource_type/result 过滤、组合过滤、纯日期范围与边界、分页/空页/非法 page/page_size；401、claims 403、授予 audit:view 后同 token 立即 200、业务角色 403、user_create detail 精确断言、user_reset_password detail 为 None、总数一致）；`pytest tests/ -q` 423 passed；`ruff`、`mypy app`（80 files）通过。
+
 
 
 

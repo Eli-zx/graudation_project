@@ -117,6 +117,13 @@ def _parse_statuses(status: str | None) -> tuple[ArchiveStatus, ...]:
     return tuple(statuses)
 
 
+def parse_datetime_param(
+    value: str | None, *, field: str, end_of_day: bool = False
+) -> datetime | None:
+    """公开的时间参数解析（供统计看板的 date_from/date_to 复用同一规则）。"""
+    return _parse_datetime(value, field=field, end_of_day=end_of_day)
+
+
 def _parse_enum[EnumT: StrEnum](
     enum_type: type[EnumT], value: str, field: str
 ) -> EnumT:

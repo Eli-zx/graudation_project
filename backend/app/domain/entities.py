@@ -146,6 +146,20 @@ class ArchiveSearchRow:
 
 
 @dataclass(frozen=True, slots=True)
+class ArchiveExportRow:
+    """明细导出结果行：包含脱敏证件号与备注等导出列所需字段。"""
+
+    archive: ContractArchive
+    policy_number: str
+    product_name: str
+    policyholder_name: str
+    policyholder_id_number_masked: str
+    insured_name: str
+    insured_id_number_masked: str
+    registered_by_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class AuditLog:
     id: int
     user_id: int | None

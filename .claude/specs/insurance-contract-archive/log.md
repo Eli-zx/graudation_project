@@ -163,6 +163,17 @@
 - 测试修正：模糊保单编号 `P-ALPHA` 同时命中 `P-ALPHA-001` 与 `P-ALPHA-002`（a3、a2、a1），增补 `alpha-001` 精确片段用例；ruff UP047/UP049 要求 PEP 695 类型参数且不能带下划线前缀（`def _parse_enum[EnumT: StrEnum]`）。
 - 验收：`tests/unit/test_filters.py` 15 passed（默认值、关键字 trim/空白归一、状态逗号多选与去重/非法、纯日期起止边界、ISO 带时区转 UTC、4 类非法时间、3 类非法枚举、合法枚举、不可变）；`tests/integration/test_search_api.py` 3 passed（5 档案数据集下逐项验证全部检索条件与字段/脱敏/无内部键、通配符转义、证件号规范化摘要匹配、组合条件、400 校验；登记/归档时间排序含 MySQL NULL 次序与分页边界；未登录 401、claims 角色 200 与 can_* 标志随权限收回即时变化、权限清空后 403、登记人去重且不含未登记用户）；`pytest tests/ -q` 402 passed；`ruff`、`mypy app`（72 files）通过。
 
+## T17 统计看板与 Excel 导出
+
+- `domain/entities.py` 新增 `ArchiveExportRow`（档案 + 保单号/险种/投保人/被保险人/脱敏证件号/登记人姓名）；`domain/filters.py` 公开 `parse_datetime_param`（供看板 `date_from`/`date_to` 复用日期/时间边界规则，错误字段名对应接口参数名）。
+- `domain/repositories.py` 的 `ArchiveRepository` 增加 `list_for_export`、`count_by_status`、`count_by_product`、`count_registered_by_month`、`count_archived_by_month`、`count_by_registrar`；`archive_repo.py` 用 SQLAlchemy 聚合实现：`by_status` 固定返回 4 状态（缺省 0）；`by_product` / `by_registrar` 按 count 降序、id 升序；月度按 `DATE_FORMAT(registered_at/archived_at, '%Y-%m')` 分组；`list_for_export` 按 `registered_at DESC, id DESC` 排序并带 limit。
+- 新增 `infrastructure/export/excel.py`：`COLUMNS`（17 列：序号、保单编号、合同名称、文件类别、险种、投保人姓名、投保人证件号（脱敏）、被保险人姓名、被保险人证件号（脱敏）、文件名、格式、大小(KB)、归档状态、登记人、登记时间、归档时间、备注）、`sanitize_cell`（以 `= + - @ \t \r` 开头文本前置单引号防公式注入）、`format_utc8`（UTC→UTC+8 `YYYY-MM-DD HH:MM:SS`）、`build_archives_workbook(rows) -> BytesIO`（工作表名 `合同档案明细`，表头加粗）。
+- 新增 `services/stats_service.py`：`dashboard`（`months` 1~36 校验；月度窗口按 UTC 当前月向前推 `months` 个月并补齐缺失月份为 0；四组统计共用 `ArchiveFilter` 的 `registered_from/registered_to`（按登记时间）与 `product_id` 过滤）；`export_archives`（先 count，超过 `MAX_EXPORT_ROWS=10000` 抛 422 `EXPORT_TOO_LARGE`；openpyxl 构建经 `anyio.to_thread.run_sync` 进入线程池；文件名 `合同档案明细_YYYYMMDDHHMMSS.xlsx`；写 `stats_export` 审计，detail 含 `row_count` 与不含敏感值的 `filters` 摘要（只含状态/险种/登记人 id 与是否启用各类过滤的布尔标记），同事务提交）。
+- 新增 `schemas/stats.py`（`DashboardOut` 及四个切片模型）与 `api/v1/stats.py`（`GET /stats/dashboard` 需 `stats:view`；`GET /stats/archives/export` 需 `stats:export`，复用 `parse_archive_filter` 全部检索参数，响应 `application/vnd.openxmlformats-officedocument.spreadsheetml.sheet` + `Content-Disposition: attachment; filename="archives.xlsx"; filename*=UTF-8''...` + `nosniff`），`router.py` 注册 stats 路由。
+- 测试修正：`openpyxl` 读回空字符串为 `None`（空归档时间/备注断言用 `in ("", None)`）；以 `=` 开头的文本均会被加 `'` 前缀，非开头等号才不处理；`test_stats_api` 中 `before_audits` 在三次成功导出之后采集，失败超限不写审计应断言总数不变；医疗险（d3/d4）状态下应为待归档 1、待补正 1；`_stats_conditions` 返回的别名类型用 `Any` 消除 mypy join 类型报错。
+- 验收：`tests/unit/test_excel_export.py` 16 passed（表头与工作表名、整行字段映射与 UTC+8 时间、空可选字段与序号递增、9 组公式注入前缀与数字不受影响、工作簿内多字段公式前缀、类别/状态标签全量、UTC+8 跨日）；`tests/integration/test_stats_api.py` 3 passed（6 档案跨 3 个月数据集：看板默认/3 个月趋势/险种过滤/日期范围过滤与 0 补齐和全 4 状态返回、非法 months/date 400；401/403 与业务角色 200；导出响应头、工作簿表头与 6 行内容（公式前缀、脱敏证件号、UTC+8 时间、KB 大小）、按状态/险种过滤导出行数与顺序、超上限 422 且不写审计、`stats_export` 审计行数与摘要不含敏感值）；`pytest tests/ -q` 421 passed；`ruff`、`mypy app`（77 files）通过。
+
+
 
 
 

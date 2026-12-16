@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 
 from sqlalchemy import ColumnElement, delete, func, or_, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
-from app.domain.entities import ArchiveSearchRow, ContractArchive, Page
+from app.domain.entities import ArchiveExportRow, ArchiveSearchRow, ContractArchive, Page
 from app.domain.enums import ArchiveStatus, FileCategory
 from app.domain.errors import DomainError, ErrorCode
 from app.domain.filters import ArchiveFilter, PolicyNumberMode, SortField, SortOrder
@@ -292,3 +293,164 @@ class SqlAlchemyArchiveRepository:
         )
         rows = (await self._session.execute(stmt)).all()
         return [(int(user_id), str(real_name)) for user_id, real_name in rows]
+
+    async def list_for_export(
+        self,
+        *,
+        archive_filter: ArchiveFilter,
+        id_number_hashes: Sequence[str],
+        limit: int,
+    ) -> list[ArchiveExportRow]:
+        holder = aliased(CustomerModel)
+        insured = aliased(CustomerModel)
+        conditions = _build_conditions(
+            archive_filter, id_number_hashes, holder=holder, insured=insured
+        )
+        stmt = (
+            select(
+                ArchiveModel,
+                PolicyModel.policy_number,
+                ProductModel.name,
+                holder.name,
+                holder.id_number_masked,
+                insured.name,
+                insured.id_number_masked,
+                UserModel.real_name,
+            )
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .join(UserModel, UserModel.id == ArchiveModel.registered_by)
+            .where(*conditions)
+            .order_by(ArchiveModel.registered_at.desc(), ArchiveModel.id.desc())
+            .limit(limit)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return [
+            ArchiveExportRow(
+                archive=_to_entity(row[0]),
+                policy_number=row[1],
+                product_name=row[2],
+                policyholder_name=row[3],
+                policyholder_id_number_masked=row[4],
+                insured_name=row[5],
+                insured_id_number_masked=row[6],
+                registered_by_name=row[7],
+            )
+            for row in rows
+        ]
+
+    def _stats_conditions(
+        self, archive_filter: ArchiveFilter
+    ) -> tuple[list[ColumnElement[bool]], Any, Any]:
+        holder = aliased(CustomerModel)
+        insured = aliased(CustomerModel)
+        conditions = _build_conditions(
+            archive_filter, (), holder=holder, insured=insured
+        )
+        return conditions, holder, insured
+
+    async def count_by_status(
+        self, *, archive_filter: ArchiveFilter
+    ) -> dict[ArchiveStatus, int]:
+        conditions, holder, insured = self._stats_conditions(archive_filter)
+        stmt = (
+            select(ArchiveModel.status, func.count(ArchiveModel.id))
+            .select_from(ArchiveModel)
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .where(*conditions)
+            .group_by(ArchiveModel.status)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        result: dict[ArchiveStatus, int] = {status: 0 for status in ArchiveStatus}
+        for status_value, count in rows:
+            result[ArchiveStatus(status_value)] = int(count)
+        return result
+
+    async def count_by_product(
+        self, *, archive_filter: ArchiveFilter
+    ) -> list[tuple[int, str, int]]:
+        conditions, holder, insured = self._stats_conditions(archive_filter)
+        count_expr = func.count(ArchiveModel.id)
+        stmt = (
+            select(PolicyModel.product_id, ProductModel.name, count_expr)
+            .select_from(ArchiveModel)
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .where(*conditions)
+            .group_by(PolicyModel.product_id, ProductModel.name)
+            .order_by(count_expr.desc(), PolicyModel.product_id.asc())
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return [(int(product_id), str(name), int(count)) for product_id, name, count in rows]
+
+    async def count_registered_by_month(
+        self, *, archive_filter: ArchiveFilter, start: datetime, end: datetime
+    ) -> dict[str, int]:
+        conditions, holder, insured = self._stats_conditions(archive_filter)
+        month_expr = func.date_format(ArchiveModel.registered_at, "%Y-%m")
+        stmt = (
+            select(month_expr, func.count(ArchiveModel.id))
+            .select_from(ArchiveModel)
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .where(
+                *conditions,
+                ArchiveModel.registered_at >= start,
+                ArchiveModel.registered_at <= end,
+            )
+            .group_by(month_expr)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {str(month): int(count) for month, count in rows}
+
+    async def count_archived_by_month(
+        self, *, archive_filter: ArchiveFilter, start: datetime, end: datetime
+    ) -> dict[str, int]:
+        conditions, holder, insured = self._stats_conditions(archive_filter)
+        month_expr = func.date_format(ArchiveModel.archived_at, "%Y-%m")
+        stmt = (
+            select(month_expr, func.count(ArchiveModel.id))
+            .select_from(ArchiveModel)
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .where(
+                *conditions,
+                ArchiveModel.archived_at.is_not(None),
+                ArchiveModel.archived_at >= start,
+                ArchiveModel.archived_at <= end,
+            )
+            .group_by(month_expr)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return {str(month): int(count) for month, count in rows}
+
+    async def count_by_registrar(
+        self, *, archive_filter: ArchiveFilter
+    ) -> list[tuple[int, str, int]]:
+        conditions, holder, insured = self._stats_conditions(archive_filter)
+        count_expr = func.count(ArchiveModel.id)
+        stmt = (
+            select(ArchiveModel.registered_by, UserModel.real_name, count_expr)
+            .select_from(ArchiveModel)
+            .join(PolicyModel, PolicyModel.id == ArchiveModel.policy_id)
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .join(UserModel, UserModel.id == ArchiveModel.registered_by)
+            .where(*conditions)
+            .group_by(ArchiveModel.registered_by, UserModel.real_name)
+            .order_by(count_expr.desc(), ArchiveModel.registered_by.asc())
+        )
+        rows = (await self._session.execute(stmt)).all()
+        return [(int(user_id), str(name), int(count)) for user_id, name, count in rows]

@@ -14,6 +14,7 @@ from datetime import date, datetime
 from typing import Any, Protocol
 
 from app.domain.entities import (
+    ArchiveExportRow,
     ArchiveSearchRow,
     AuditLog,
     ContractArchive,
@@ -210,6 +211,34 @@ class ArchiveRepository(Protocol):
     ) -> int: ...
 
     async def list_registrars(self) -> list[tuple[int, str]]: ...
+
+    async def list_for_export(
+        self,
+        *,
+        archive_filter: ArchiveFilter,
+        id_number_hashes: Sequence[str],
+        limit: int,
+    ) -> list[ArchiveExportRow]: ...
+
+    async def count_by_status(
+        self, *, archive_filter: ArchiveFilter
+    ) -> dict[ArchiveStatus, int]: ...
+
+    async def count_by_product(
+        self, *, archive_filter: ArchiveFilter
+    ) -> list[tuple[int, str, int]]: ...
+
+    async def count_registered_by_month(
+        self, *, archive_filter: ArchiveFilter, start: datetime, end: datetime
+    ) -> dict[str, int]: ...
+
+    async def count_archived_by_month(
+        self, *, archive_filter: ArchiveFilter, start: datetime, end: datetime
+    ) -> dict[str, int]: ...
+
+    async def count_by_registrar(
+        self, *, archive_filter: ArchiveFilter
+    ) -> list[tuple[int, str, int]]: ...
 
 
 class StatusLogRepository(Protocol):

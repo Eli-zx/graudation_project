@@ -26,3 +26,13 @@
 - 集成测试夹具：会话级执行 `alembic upgrade head`，每个用例前 `SET FOREIGN_KEY_CHECKS=0` 后 TRUNCATE 11 张业务表；测试库与开发库 `insurance_archive` 隔离。
 - 验收：对 `insurance_archive_test` 执行 `alembic upgrade head` 成功（11 表 + `alembic_version`）；`pytest tests/integration -v` 6 passed（含约束/索引/CHECK/列检查、`compare_metadata` 无差异、downgrade base → upgrade head）；`pytest tests/ -q` 14 passed；`ruff`、`mypy` 通过。
 
+## T3 领域层纯逻辑
+
+- 新增 `app/domain/`：`enums.py`（StrEnum：`ArchiveStatus`/`StatusAction`/`FileCategory`/`IdType`/`UserStatus`/`RoleCode`/`PermissionCode`/`ProductStatus`/`AuditAction`/`AuditResult`/`AuditResourceType`）、`errors.py`（`ErrorCode` + `ERROR_CATALOG`（错误码→HTTP 状态与默认中文提示）+ `AppError`/`DomainError`/`AuthError`/`InfrastructureError`）、`status_machine.py`、`identity.py`、`file_rules.py`。
+- 约定：领域层不导入 fastapi/sqlalchemy/pydantic/loguru/minio；仅依赖标准库。
+- 密码策略实现为「8~64 字符 + UTF-8 字节数 ≤ 72 + 至少 1 个 ASCII 字母与 1 个数字」，用正则 `[A-Za-z]`/`[0-9]` 判定，避免中文 `isalpha()` 误判。
+- 证件号规范化：`id_card`/`passport`/`credit_code` 转大写，`other` 仅去空白；不校验校验位。
+- OFD 内容校验：`PK\x03\x04` 头 + `zipfile` 根目录存在 `OFD.xml`（大小写不敏感、不接受嵌套路径的 OFD.xml）。
+- `StatusAction.REGISTER` 仅用于登记初始流转记录，不进入 `TRANSITIONS`，对任何现有状态执行都抛 `ARCHIVE_INVALID_TRANSITION`。
+- 验收：`pytest tests/unit -q` 114 passed（状态机全组合、脱敏/证件/密码边界、文件魔数与伪造扩展名、错误目录）；`pytest tests/ -q` 120 passed；`ruff`、`mypy app`（15 files）通过。
+

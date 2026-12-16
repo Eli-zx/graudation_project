@@ -201,6 +201,21 @@
 - 测试坑：lint 报 `no-useless-escape`（手机号正则字符类内 `\-` 改为 `+-`）；`eslint --fix` 自动修正 45 条模板换行/属性换行警告后 lint 0 错误 0 警告。
 - 验收：`cd frontend && npm test -- --run` → 5 个测试文件 43 passed（新增 guard.spec.js 10 项：未登录带 redirect 跳登录、已登录未加载先 fetchMe、fetchMe 失败清态回登录、强制改密拦到 `/change-password`（含访问 `/login` 链式重定向）、无权限跳 `/403` 与有权限放行、admin 绕过、已登录访问 login/register 重定向首个菜单、根路径首个菜单与无菜单 `/no-permission`、未知路径 `/404` 与 document.title 设置）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.35s`）。
 
+## T21 主布局与通用组件
+
+- 新增 `src/layouts/MainLayout.vue`：`el-container` 布局；侧边 `el-menu` 由 `authStore.menus` 动态生成（一级菜单：合同档案/业务登记/统计看板；系统管理四项收进 `el-sub-menu`「系统管理」）；图标按 key 映射（Files/UploadFilled/DataAnalysis/User/Key/Collection/Document/Setting）；可折叠侧栏（Fold/Expand 按钮）；顶栏显示当前 `route.meta.title` 与用户 `real_name` 下拉（修改密码 → `/change-password`；退出登录 → `store.logout()` + `/login`）；主体 `<router-view />`；`activeMenu` 对 `/archives/:id` 高亮 `/archives`。`router/index.js` 根布局由占位组件切换为 `MainLayout`（业务页面仍为 `PlaceholderView` 占位）。
+- 新增通用组件：
+  - `ArchiveStatusTag.vue`（`ARCHIVE_STATUS` 映射标签与 tag 类型，未知状态回退 info）、`CategoryTag.vue`（`FILE_CATEGORY` 映射）；
+  - `ConfirmReasonDialog.vue`（props `modelValue/title/actionLabel/loading`；textarea maxlength 500 + 字数统计；空白原因阻止提交并显示「请填写原因」；确认 emit `confirm(trimmed)`、取消/关闭 emit `update:modelValue false`；重新打开清空输入与错误）；
+  - `ArchivePreviewDialog.vue`（打开时调用 `previewArchive(id)` 获取 blob，按 `content-type` 用 iframe（PDF）或 img（图片）展示，关闭/卸载 `URL.revokeObjectURL` 释放；失败（如 422 `OFD_PREVIEW_FAILED`）展示后端消息与「下载原文件」降级按钮，点击调用 `downloadArchive(id)` + `saveBlob`）；
+  - `CustomerFormFields.vue`（「选择已有客户 / 新建客户」radio 切换；已有模式：证件类型 select + 远程搜索 select（输入姓名关键字，或选择证件类型且输入≥4 位时按完整证件号精确查询 `searchCustomers`），选项显示 `姓名（证件类型 脱敏证件号）`，选中 emit `{customer_id, name, id_type, id_number_masked}`；新建模式：姓名/证件类型/证件号码/联系电话表单，输入即 emit 新客户对象）；
+  - `EChart.vue` + `composables/useEChart.js`（基于 echarts 直接封装：init、`setOption(..., {notMerge:true})`、ResizeObserver 自适应（无则 window resize）、option 深度 watch 更新、卸载 dispose；透传 `chart-click` 事件）；
+  - `utils/download.js`（`saveBlob(blob, filename)` 创建对象 URL → a 标签 download → click → 移除 → revoke；`openBlobPreview(blob)` 返回可 revoke 的对象 URL）。
+- 为后续任务最小化预置接口模块：`src/api/archives.js` 暂仅含 `previewArchive`/`downloadArchive`（T22 扩展列表/详情等）；`src/api/customers.js` 含 `searchCustomers`（T23 继续使用）。
+- 测试坑：Element Plus `el-dialog` 内容在挂载后下一 tick 才渲染，测试中 `mount` 后需 `await nextTick()` 再查找按钮/textarea；对话框默认在当前 wrapper 内渲染无需 teleport stub。
+- 验收：`cd frontend && npm test -- --run` → 11 个测试文件 67 passed（新增：ArchiveStatusTag 4 状态 + 未知状态与 CategoryTag；ConfirmReasonDialog 4 项；download 3 项；CustomerFormFields 3 项；ArchivePreviewDialog 3 项（PDF iframe、图片 img、OFD 失败降级下载）；EChart 2 项）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 9.32s`）。
+
+
 
 
 

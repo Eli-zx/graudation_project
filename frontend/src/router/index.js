@@ -1,6 +1,6 @@
-import { h } from 'vue'
-import { RouterView, createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import MainLayout from '@/layouts/MainLayout.vue'
 import Login from '@/views/Login.vue'
 import Register from '@/views/Register.vue'
 import ChangePassword from '@/views/ChangePassword.vue'
@@ -8,11 +8,7 @@ import Forbidden from '@/views/Forbidden.vue'
 import NotFound from '@/views/NotFound.vue'
 import NoPermission from '@/views/NoPermission.vue'
 
-// T20 占位布局与占位页面（T21~T25 分别替换为真实 MainLayout 与业务页面）
-const PlaceholderLayout = {
-  name: 'PlaceholderLayout',
-  render: () => h(RouterView),
-}
+// T21 起使用 MainLayout；业务页面在 T22~T25 逐一替换为真实页面
 const PlaceholderView = () => import('@/views/PlaceholderView.vue')
 
 export const routes = [
@@ -30,7 +26,7 @@ export const routes = [
   },
   {
     path: '/',
-    component: PlaceholderLayout,
+    component: MainLayout,
     meta: { requiresAuth: true },
     children: [
       {

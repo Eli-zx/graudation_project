@@ -8,12 +8,14 @@ import Forbidden from '@/views/Forbidden.vue'
 import NotFound from '@/views/NotFound.vue'
 import NoPermission from '@/views/NoPermission.vue'
 
-// T21 起使用 MainLayout；业务页面在 T22~T25 逐一替换为真实页面
 const ArchiveList = () => import('@/views/ArchiveList.vue')
 const ArchiveDetail = () => import('@/views/ArchiveDetail.vue')
 const Registration = () => import('@/views/Registration.vue')
 const StatsDashboard = () => import('@/views/StatsDashboard.vue')
-const PlaceholderView = () => import('@/views/PlaceholderView.vue')
+const UserManagement = () => import('@/views/system/UserManagement.vue')
+const RolePermission = () => import('@/views/system/RolePermission.vue')
+const ProductManagement = () => import('@/views/system/ProductManagement.vue')
+const AuditLog = () => import('@/views/system/AuditLog.vue')
 
 export const routes = [
   {
@@ -60,25 +62,25 @@ export const routes = [
       {
         path: 'system/users',
         name: 'UserManagement',
-        component: PlaceholderView,
+        component: UserManagement,
         meta: { title: '用户管理', permission: 'user:manage' },
       },
       {
         path: 'system/roles',
         name: 'RolePermission',
-        component: PlaceholderView,
+        component: RolePermission,
         meta: { title: '角色权限设置', permission: 'role:manage' },
       },
       {
         path: 'system/products',
         name: 'ProductManagement',
-        component: PlaceholderView,
+        component: ProductManagement,
         meta: { title: '险种字典管理', permission: 'product:manage' },
       },
       {
         path: 'system/audit',
         name: 'AuditLog',
-        component: PlaceholderView,
+        component: AuditLog,
         meta: { title: '审计日志', permission: 'audit:view' },
       },
       {

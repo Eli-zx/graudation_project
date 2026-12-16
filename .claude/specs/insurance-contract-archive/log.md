@@ -244,6 +244,17 @@
 - `router/index.js`：`/stats` 由占位组件切换为真实 `StatsDashboard.vue`（懒加载）。
 - 验收：`cd frontend && npm test -- --run` → 14 个测试文件 90 passed（新增 `src/utils/__tests__/drilldown.spec.js` 6 项：状态下钻、险种/登记人下钻、UTC 月份首尾（平年 2 月/闰年 2 月/12 月/1 月）、非法月份抛错、月度登记下钻、月度归档下钻）；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 14.30s`）。
 
+## T25 系统管理页面
+
+- 新增接口模块：`src/api/users.js`（`listUsers`/`createUser`/`updateUser`/`approveUser`/`resetPassword`）、`src/api/roles.js`（`listRoles`/`updateRolePermissions`）、`src/api/permissions.js`（`listPermissions`）、`src/api/audit.js`（`listAuditLogs`）；`src/api/products.js` 扩展 `createProduct`/`updateProduct`/`updateProductStatus`。
+- 新增 `src/views/system/UserManagement.vue`：状态/关键字筛选分页；表格（用户名/姓名/手机号/角色 tag/状态 tag/创建时间/操作：待审核行显示「审核」、编辑、重置密码）；新建用户对话框（用户名 pattern、初始密码策略、姓名、手机号选填、角色多选必选）；审核对话框（只读用户信息 + 角色多选必选 → `approveUser`）；编辑对话框（姓名/手机号/角色多选/状态 active|disabled，后端 `LAST_ADMIN_PROTECTED`/`CANNOT_DISABLE_SELF` 等经全局拦截器提示）；重置密码对话框（新密码策略 + 确认一致）；成功提示文案与 Spec 8.5.8 一致。
+- 新增 `src/views/system/RolePermission.vue`：左右布局；左侧角色卡片列表（名称/code/描述/权限点数量，admin 显示「固定全部权限」标签）；右侧按 `module` 分组的权限点 `el-checkbox-group`（名称 + code + 菜单/操作标签）；选中 admin 时全部勾选且禁用并显示固定权限提示；保存需 `ElMessageBox.confirm` 后调用 `updateRolePermissions(id,{permission_ids})`，成功提示「保存成功，权限变更将在用户下次操作时生效」并刷新角色；普通角色显示「权限变更将在用户下一次操作时生效」提示。
+- 新增 `src/views/system/ProductManagement.vue`：险种表格（编码/名称/状态 tag/更新时间/编辑/启停）；新增与编辑对话框（code `^[A-Za-z0-9_]{2,50}$`、name 1~100）；启停二次确认后 `PATCH /products/{id}/status`。
+- 新增 `src/views/system/AuditLog.vue`：筛选（用户名、动作 `AUDIT_ACTION_OPTIONS`、资源类型 `AUDIT_RESOURCE_OPTIONS`、结果 `AUDIT_RESULT_OPTIONS`、datetimerange 转 ISO `date_from/date_to`）；只读表格（展开行格式化 JSON 详情、时间/用户名/动作中文/资源类型中文/资源 ID/结果 tag/IP/request_id）；分页。
+- `router/index.js`：四个系统管理路由全部切换为真实页面（懒加载），删除不再使用的 `PlaceholderView.vue`；全部 11 个业务/系统页面与 6 个认证/异常页均已就位。
+- 验收：`cd frontend && npm test -- --run` → 14 个测试文件 90 passed；`npm run lint` 无错误无警告；`npm run build` 成功（`✓ built in 13.66s`）。
+
+
 
 
 

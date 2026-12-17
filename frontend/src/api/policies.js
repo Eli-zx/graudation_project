@@ -1,5 +1,9 @@
 import http from './request'
 
+export function listPolicies(params) {
+  return http.get('/policies', { params })
+}
+
 export function lookupPolicy(policyNumber) {
   return http.get('/policies/lookup', {
     params: { policy_number: policyNumber },

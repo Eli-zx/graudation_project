@@ -23,6 +23,7 @@ from app.domain.entities import (
     Page,
     Permission,
     Policy,
+    PolicyListRow,
     Role,
     StatusLog,
     User,
@@ -161,6 +162,20 @@ class PolicyRepository(Protocol):
     ) -> Policy: ...
 
     async def update(self, policy: Policy) -> Policy: ...
+
+
+class PolicyQueryRepository(Protocol):
+    """保单台账分页查询端口（只读查询）。"""
+
+    async def list_paged(
+        self,
+        *,
+        policy_number: str | None,
+        product_id: int | None,
+        created_by: int | None,
+        page: int,
+        page_size: int,
+    ) -> Page[PolicyListRow]: ...
 
 
 class ArchiveRepository(Protocol):

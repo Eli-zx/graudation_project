@@ -204,7 +204,12 @@ async def test_login_success_returns_token_and_profile() -> None:
     assert result.profile.username == "alice"
     assert result.profile.phone == "13800000000"
     assert result.profile.permissions == ("archive:create", "archive:view", "stats:view")
-    assert [m.key for m in result.profile.menus] == ["archives", "registration", "stats"]
+    assert [m.key for m in result.profile.menus] == [
+        "archives",
+        "policies",
+        "registration",
+        "stats",
+    ]
     assert [r.code for r in result.profile.roles] == ["business"]
     assert session.commits == 1
     assert audit_repo.records[-1].action is AuditAction.LOGIN_SUCCESS
@@ -347,7 +352,7 @@ def test_get_me_builds_profile_from_actor() -> None:
     assert profile.phone == "13800000000"
     assert profile.must_change_password is True
     assert profile.permissions == ("archive:view",)
-    assert [m.key for m in profile.menus] == ["archives"]
+    assert [m.key for m in profile.menus] == ["archives", "policies"]
 
 
 def test_admin_role_gets_all_menus() -> None:
@@ -360,6 +365,7 @@ def test_admin_role_gets_all_menus() -> None:
 
     assert [m.key for m in profile.menus] == [
         "archives",
+        "policies",
         "registration",
         "stats",
         "users",
@@ -372,6 +378,7 @@ def test_admin_role_gets_all_menus() -> None:
 def test_build_menus_filters_by_permissions() -> None:
     assert [m.key for m in build_menus(frozenset({"archive:view", "user:manage"}))] == [
         "archives",
+        "policies",
         "users",
     ]
     assert build_menus(frozenset()) == ()

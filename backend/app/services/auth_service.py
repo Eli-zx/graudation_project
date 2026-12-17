@@ -52,6 +52,7 @@ class MenuItem:
 # 菜单映射（Spec 7.3）：顺序固定，前端按 key 映射图标
 MENU_CATALOG: tuple[MenuItem, ...] = (
     MenuItem("archives", "合同档案", "/archives", PermissionCode.ARCHIVE_VIEW.value),
+    MenuItem("policies", "保单台账", "/policies", PermissionCode.ARCHIVE_VIEW.value),
     MenuItem("registration", "业务登记", "/registration", PermissionCode.ARCHIVE_CREATE.value),
     MenuItem("stats", "统计看板", "/stats", PermissionCode.STATS_VIEW.value),
     MenuItem("users", "用户管理", "/system/users", PermissionCode.USER_MANAGE.value),

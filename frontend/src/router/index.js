@@ -9,6 +9,7 @@ import NotFound from '@/views/NotFound.vue'
 import NoPermission from '@/views/NoPermission.vue'
 
 const ArchiveList = () => import('@/views/ArchiveList.vue')
+const PolicyList = () => import('@/views/PolicyList.vue')
 const ArchiveDetail = () => import('@/views/ArchiveDetail.vue')
 const Registration = () => import('@/views/Registration.vue')
 const StatsDashboard = () => import('@/views/StatsDashboard.vue')
@@ -46,6 +47,12 @@ export const routes = [
         name: 'ArchiveDetail',
         component: ArchiveDetail,
         meta: { title: '档案详情', permission: 'archive:view' },
+      },
+      {
+        path: 'policies',
+        name: 'PolicyLedger',
+        component: PolicyList,
+        meta: { title: '保单台账', permission: 'archive:view' },
       },
       {
         path: 'registration',

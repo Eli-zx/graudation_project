@@ -85,7 +85,7 @@ function handleConfirm() {
 .reason-tip {
   margin-bottom: 8px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-2);
 }
 .reason-error {
   margin-top: 6px;

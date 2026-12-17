@@ -305,7 +305,7 @@ onMounted(fetchList)
 .detail-json {
   margin: 0;
   padding: 8px 12px;
-  background: #f5f7fa;
+  background: var(--surface-muted);
   border-radius: 4px;
   font-size: 12px;
   line-height: 1.6;

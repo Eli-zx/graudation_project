@@ -234,6 +234,7 @@ async def test_login_lifecycle_pending_then_active(
     }
     assert [m["key"] for m in data["user"]["menus"]] == [
         "archives",
+        "policies",
         "registration",
         "stats",
     ]
@@ -271,7 +272,7 @@ async def test_me_auth_errors_and_disabled_user_immediate_effect(
     assert profile["username"] == "newuser"
     assert profile["phone"] == "13800138000"
     assert profile["permissions"] == ["archive:view"]
-    assert [m["key"] for m in profile["menus"]] == ["archives"]
+    assert [m["key"] for m in profile["menus"]] == ["archives", "policies"]
     assert profile["must_change_password"] is False
 
     missing = await client.get("/api/v1/auth/me")
@@ -401,6 +402,7 @@ async def test_admin_role_login_returns_all_menus(
     assert set(data["user"]["permissions"]) == set(perms)
     assert [m["key"] for m in data["user"]["menus"]] == [
         "archives",
+        "policies",
         "registration",
         "stats",
         "users",

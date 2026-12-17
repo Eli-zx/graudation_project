@@ -3,7 +3,7 @@
 面向保险公司业务人员、理赔人员与客户服务人员的 Web 管理后台，实现合同文件上传、保单编号关联、权限设置和归档检索，支持业务登记、归档状态维护、条件查询、统计看板与 Excel 明细导出。
 
 - 后端：Python 3.12 / FastAPI / SQLAlchemy 2.0（全异步，asyncmy）/ Alembic / MinIO / PyJWT / bcrypt / easyofd / openpyxl
-- 前端：Vue 3（JavaScript，Composition API）/ Vite / Element Plus / Axios / Vue Router / Pinia / ECharts
+- 前端：Vue 3（JavaScript，Composition API）/ Vite / Element Plus / Axios / Vue Router / Pinia / ECharts（墨蓝·暖纸·黄铜主题）
 - 中间件：MySQL 8 + MinIO（由根目录 `docker-compose.yml` 编排，前后端本地运行）
 
 ## 目录结构
@@ -160,6 +160,7 @@ cd frontend && npm run build
 | ---- | ---- |
 | 认证与账户 | 登录（JWT）、注册（待审核）、首次登录/重置密码强制改密、修改密码、退出登录 |
 | 档案检索 | 按保单编号（精确/模糊）、合同名称、状态、险种、投保人/被保险人、完整证件号、登记人、登记/归档时间范围组合查询；分页、排序；筛选条件同步到 URL |
+| 保单台账 | 以保单为主线汇总险种、投保人、被保险人、保险期间、归档进度与登记信息；支持保单编号模糊查询、险种/登记人筛选，可跳转合同档案列表精确查看 |
 | 档案详情 | 档案与保单/客户信息（证件号脱敏展示）、在线预览（PDF/图片，OFD 自动转 PDF 并缓存）、下载、编辑、删除；状态流转时间线 |
 | 状态维护 | 待归档 → 已归档 / 待补正 / 作废；待补正 → 待归档（重新提交）；已归档 → 待归档（退回）；退回补正、退回待归档、作废必须填写原因 |
 | 业务登记 | 三步向导：新建保单登记或已有保单补充上传 → 一次上传 1~10 个合同文件（PDF/OFD/JPG/PNG，单文件 ≤ 20 MB）→ 生成档案 |

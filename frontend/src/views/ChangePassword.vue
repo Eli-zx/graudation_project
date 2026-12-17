@@ -162,31 +162,5 @@ async function submit() {
 </script>
 
 <style scoped>
-.auth-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
-  box-sizing: border-box;
-  background: linear-gradient(160deg, #eef4ff 0%, #f5f7fa 55%, #ffffff 100%);
-}
-.auth-card {
-  width: 420px;
-  max-width: 100%;
-  padding: 8px 8px 16px;
-}
-.auth-title {
-  margin: 0 0 16px;
-  font-size: 22px;
-  text-align: center;
-  color: #1f2d3d;
-}
-.auth-alert {
-  margin-bottom: 16px;
-}
-.auth-submit {
-  width: 100%;
-  margin-top: 4px;
-}
+/* 样式由 src/styles/theme.css 统一提供 */
 </style>

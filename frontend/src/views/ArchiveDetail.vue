@@ -520,16 +520,16 @@ onMounted(loadDetail)
   font-size: 14px;
 }
 .timeline-status {
-  color: #606266;
+  color: var(--text-2);
 }
 .timeline-operator {
-  color: #909399;
+  color: var(--muted);
   font-size: 13px;
 }
 .timeline-reason {
   margin-top: 4px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-2);
 }
 .full-width {
   width: 100%;

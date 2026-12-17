@@ -100,6 +100,19 @@ class Policy:
 
 
 @dataclass(frozen=True, slots=True)
+class PolicyListRow:
+    """保单台账列表行：保单实体 + 险种/客户/登记人展示字段与档案数量汇总。"""
+
+    policy: Policy
+    product_name: str
+    policyholder_name: str
+    insured_name: str
+    archive_count: int
+    archived_count: int
+    created_by_name: str | None
+
+
+@dataclass(frozen=True, slots=True)
 class ContractArchive:
     id: int
     policy_id: int

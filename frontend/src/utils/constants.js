@@ -168,12 +168,16 @@ export const AUDIT_RESULT_OPTIONS = Object.entries(AUDIT_RESULTS).map(
 )
 
 export const CHART_COLORS = [
-  '#409EFF',
-  '#67C23A',
-  '#E6A23C',
-  '#F56C6C',
-  '#909399',
-  '#7C4DFF',
+  '#1E3A54',
+  '#AD7F43',
+  '#3D7868',
+  '#B0503D',
+  '#64748B',
+  '#8C6E4A',
+  '#4F6D8A',
+  '#A88F6B',
+  '#7B6A7D',
+  '#5E7F6E',
 ]
 
 export const PAGE_SIZES = [10, 20, 50, 100]

@@ -5,14 +5,5 @@
 <script setup></script>
 
 <style>
-html,
-body,
-#app {
-  height: 100%;
-  margin: 0;
-  font-family: 'Helvetica Neue', Helvetica, 'PingFang SC', 'Microsoft YaHei', Arial,
-    sans-serif;
-  background: #f5f7fa;
-  color: #303133;
-}
+/* 全局主题样式见 src/styles/theme.css */
 </style>

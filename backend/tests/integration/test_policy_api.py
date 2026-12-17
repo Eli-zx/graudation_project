@@ -14,6 +14,7 @@ from app.core.config import Settings
 from app.domain.enums import ArchiveStatus, FileCategory
 from app.infrastructure.db.base import utcnow
 from app.infrastructure.db.models import AuditLog as AuditLogModel
+from app.infrastructure.db.models import ContractArchive as ArchiveModel
 from app.infrastructure.db.models import Customer as CustomerModel
 from app.infrastructure.db.models import User as UserModel
 from app.infrastructure.db.repositories.archive_repo import SqlAlchemyArchiveRepository
@@ -700,3 +701,127 @@ async def test_policy_update_api(
     assert update_logs[0].detail == {
         "changed": ["product_id", "expiry_date", "remark"]
     }
+
+
+async def test_policy_ledger_list_filters_and_permissions(
+    client: httpx.AsyncClient,
+    sessionmaker: async_sessionmaker[AsyncSession],
+    settings: Settings,
+) -> None:
+    ctx = await _seed_and_login_admin(client, sessionmaker, settings)
+    products = await _products_by_code(ctx)
+    med_id = int(products["MEDICAL"]["id"])
+    ci_id = int(products["CRITICAL_ILLNESS"]["id"])
+
+    created_ids: list[int] = []
+    for number, product_id in (
+        ("MED_20260101000001", med_id),
+        ("MEDX20260101000002", med_id),
+        ("CI20260101000003", ci_id),
+    ):
+        resp = await ctx.client.post(
+            "/api/v1/policies/register",
+            headers=ctx.headers,
+            json=_register_payload(number, product_id),
+        )
+        assert resp.status_code == 201, resp.text
+        created_ids.append(int(resp.json()["data"]["id"]))
+
+    # 为第一张保单写入一条已归档档案，验证档案数量统计
+    async with sessionmaker() as session:
+        now = utcnow()
+        session.add(
+            ArchiveModel(
+                policy_id=created_ids[0],
+                contract_name="医疗险保险合同",
+                category=FileCategory.MAIN_CONTRACT.value,
+                original_filename="医疗险保险合同.pdf",
+                file_ext="pdf",
+                mime_type="application/pdf",
+                file_size=1024,
+                sha256="a" * 64,
+                object_key="contracts/2026/01/test-ledger-1",
+                status=ArchiveStatus.ARCHIVED.value,
+                registered_by=ctx.admin_id,
+                registered_at=now,
+                archived_at=now,
+                created_at=now,
+                updated_at=now,
+            )
+        )
+        await session.commit()
+
+    listed = await ctx.client.get("/api/v1/policies", headers=ctx.headers)
+    assert listed.status_code == 200
+    data = listed.json()["data"]
+    assert data["total"] == 3
+    assert data["page"] == 1
+    assert data["page_size"] == 20
+    assert [item["policy_number"] for item in data["items"]] == [
+        "CI20260101000003",
+        "MEDX20260101000002",
+        "MED_20260101000001",
+    ]
+    first = data["items"][0]
+    assert first["product_name"] == "重疾险"
+    assert first["policyholder_name"] == "张三"
+    assert first["insured_name"] == "李四"
+    assert first["archive_count"] == 0
+    assert first["created_by_name"] == "系统管理员"
+    med_item = data["items"][2]
+    assert med_item["archive_count"] == 1
+    assert med_item["archived_count"] == 1
+    assert med_item["effective_date"] == "2026-01-01"
+
+    by_keyword = await ctx.client.get(
+        "/api/v1/policies?policy_number=MED_2026", headers=ctx.headers
+    )
+    assert by_keyword.json()["data"]["total"] == 1
+    assert by_keyword.json()["data"]["items"][0]["policy_number"] == "MED_20260101000001"
+
+    # LIKE 通配符按下划线字面量处理：MED_ 只命中 MED_2026...，不命中 MEDX...
+    literal = await ctx.client.get(
+        "/api/v1/policies?policy_number=MED_", headers=ctx.headers
+    )
+    assert [i["policy_number"] for i in literal.json()["data"]["items"]] == [
+        "MED_20260101000001"
+    ]
+
+    by_product = await ctx.client.get(
+        f"/api/v1/policies?product_id={ci_id}", headers=ctx.headers
+    )
+    assert by_product.json()["data"]["total"] == 1
+
+    by_creator = await ctx.client.get(
+        f"/api/v1/policies?created_by={ctx.admin_id}", headers=ctx.headers
+    )
+    assert by_creator.json()["data"]["total"] == 3
+    none_creator = await ctx.client.get(
+        "/api/v1/policies?created_by=999999", headers=ctx.headers
+    )
+    assert none_creator.json()["data"]["total"] == 0
+
+    paged = await ctx.client.get(
+        "/api/v1/policies?page=2&page_size=2", headers=ctx.headers
+    )
+    assert paged.json()["data"]["page"] == 2
+    assert len(paged.json()["data"]["items"]) == 1
+    assert paged.json()["data"]["total"] == 3
+
+    bad_size = await ctx.client.get(
+        "/api/v1/policies?page_size=101", headers=ctx.headers
+    )
+    assert bad_size.status_code == 400
+
+    claims_headers = await _create_user_with_role(
+        ctx, username="claims_ledger", role_code="claims"
+    )
+    claims_view = await ctx.client.get("/api/v1/policies", headers=claims_headers)
+    assert claims_view.status_code == 200
+    assert claims_view.json()["data"]["total"] == 3
+    claims_create = await ctx.client.post(
+        "/api/v1/policies/register",
+        headers=claims_headers,
+        json=_register_payload("CLAIMS_NOT_ALLOWED", med_id),
+    )
+    assert claims_create.status_code == 403

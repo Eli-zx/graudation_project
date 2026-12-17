@@ -32,12 +32,13 @@ from app.schemas.policy import (
     CustomerBrief,
     ExistingCustomerRef,
     NewCustomerRef,
+    PolicyListItemOut,
     PolicyOut,
     PolicyProductBrief,
     RegisterPolicyRequest,
     UpdatePolicyRequest,
 )
-from app.services import archive_service, policy_service
+from app.services import archive_service, policy_query_service, policy_service
 from app.services.archive_service import ArchiveUploadSpec
 from app.services.policy_service import CustomerInput, PolicyDetail
 
@@ -236,6 +237,54 @@ async def lookup_policy(
         archive_repo=SqlAlchemyArchiveRepository(session),
     )
     return ok(_policy_out(detail).model_dump())
+
+
+@router.get("")
+async def list_policies(
+    actor: ArchiveViewActor,
+    session: DbSession,
+    policy_number: Annotated[str | None, Query(max_length=50)] = None,
+    product_id: Annotated[int | None, Query()] = None,
+    created_by: Annotated[int | None, Query()] = None,
+    page: Annotated[int, Query(ge=1)] = 1,
+    page_size: Annotated[int, Query(ge=1, le=100)] = 20,
+) -> dict[str, object]:
+    result = await policy_query_service.list_policies(
+        policy_number=policy_number,
+        product_id=product_id,
+        created_by=created_by,
+        page=page,
+        page_size=page_size,
+        policy_repo=SqlAlchemyPolicyRepository(session),
+    )
+    items = [
+        PolicyListItemOut(
+            id=row.policy.id,
+            policy_number=row.policy.policy_number,
+            product_id=row.policy.product_id,
+            product_name=row.product_name,
+            policyholder_name=row.policyholder_name,
+            insured_name=row.insured_name,
+            effective_date=row.policy.effective_date.isoformat(),
+            expiry_date=row.policy.expiry_date.isoformat(),
+            archive_count=row.archive_count,
+            archived_count=row.archived_count,
+            created_by=row.policy.created_by,
+            created_by_name=row.created_by_name,
+            created_at=iso_utc(row.policy.created_at),
+            updated_at=iso_utc(row.policy.updated_at),
+            remark=row.policy.remark,
+        ).model_dump()
+        for row in result.items
+    ]
+    return ok(
+        {
+            "items": items,
+            "total": result.total,
+            "page": result.page,
+            "page_size": result.page_size,
+        }
+    )
 
 
 @router.get("/{policy_id}")

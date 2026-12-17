@@ -218,7 +218,7 @@ onMounted(() => loadData(false))
 }
 .role-card {
   padding: 12px 14px;
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--line);
   border-radius: 6px;
   margin-bottom: 12px;
   cursor: pointer;
@@ -228,11 +228,11 @@ onMounted(() => loadData(false))
   margin-bottom: 0;
 }
 .role-card:hover {
-  border-color: #409eff;
+  border-color: var(--ink);
 }
 .role-card.active {
-  border-color: #409eff;
-  background: #ecf5ff;
+  border-color: var(--ink);
+  background: #f3ede3;
 }
 .role-head {
   display: flex;
@@ -243,22 +243,22 @@ onMounted(() => loadData(false))
 .role-name {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
 }
 .role-code {
   margin-top: 4px;
   font-size: 12px;
-  color: #909399;
+  color: var(--muted);
 }
 .role-desc {
   margin-top: 6px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-2);
 }
 .role-count {
   margin-top: 6px;
   font-size: 12px;
-  color: #409eff;
+  color: var(--ink);
 }
 .header-row {
   display: flex;
@@ -269,7 +269,7 @@ onMounted(() => loadData(false))
   margin-bottom: 16px;
 }
 .module-card {
-  border: 1px solid #ebeef5;
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 12px 16px;
   margin-bottom: 14px;
@@ -277,7 +277,7 @@ onMounted(() => loadData(false))
 .module-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
   margin-bottom: 10px;
 }
 .permission-list {
@@ -290,12 +290,12 @@ onMounted(() => loadData(false))
 }
 .perm-name {
   margin-right: 8px;
-  color: #303133;
+  color: var(--text);
 }
 .perm-code {
   margin-right: 8px;
   font-family: Consolas, 'Courier New', monospace;
   font-size: 12px;
-  color: #909399;
+  color: var(--muted);
 }
 </style>

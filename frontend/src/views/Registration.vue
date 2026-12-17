@@ -741,7 +741,7 @@ onMounted(async () => {
 }
 .customer-card {
   margin-top: 12px;
-  background: #fafafa;
+  background: var(--surface-muted);
 }
 .step-actions {
   margin-top: 20px;
@@ -762,19 +762,19 @@ onMounted(async () => {
 }
 .summary-card {
   margin-bottom: 16px;
-  background: #fafafa;
+  background: var(--surface-muted);
 }
 .file-table {
   margin-top: 16px;
 }
 .file-name {
   font-size: 14px;
-  color: #303133;
+  color: var(--text);
   word-break: break-all;
 }
 .file-meta {
   margin-top: 2px;
   font-size: 12px;
-  color: #909399;
+  color: var(--muted);
 }
 </style>

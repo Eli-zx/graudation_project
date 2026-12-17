@@ -368,7 +368,7 @@ async def test_approve_user_flow(
     user_data = login.json()["data"]["user"]
     assert [role["code"] for role in user_data["roles"]] == ["service"]
     assert set(user_data["permissions"]) == {"archive:view", "file:preview", "file:download"}
-    assert [menu["key"] for menu in user_data["menus"]] == ["archives"]
+    assert [menu["key"] for menu in user_data["menus"]] == ["archives", "policies"]
 
 
 async def test_update_user_rules_api(
@@ -535,6 +535,7 @@ async def test_role_permissions_config_and_immediate_effect(
     assert "archive:create" in before.json()["data"]["permissions"]
     assert [m["key"] for m in before.json()["data"]["menus"]] == [
         "archives",
+        "policies",
         "registration",
         "stats",
     ]
@@ -556,7 +557,7 @@ async def test_role_permissions_config_and_immediate_effect(
 
     after = await client.get("/api/v1/auth/me", headers=staff_headers)
     assert set(after.json()["data"]["permissions"]) == {"archive:view", "stats:view"}
-    assert [m["key"] for m in after.json()["data"]["menus"]] == ["archives", "stats"]
+    assert [m["key"] for m in after.json()["data"]["menus"]] == ["archives", "policies", "stats"]
 
     invalid_perm = await client.put(
         f"/api/v1/roles/{roles['business']}/permissions",

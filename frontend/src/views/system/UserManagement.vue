@@ -779,6 +779,6 @@ onMounted(async () => {
 .dialog-tip {
   margin: 0 0 12px;
   font-size: 13px;
-  color: #606266;
+  color: var(--text-2);
 }
 </style>

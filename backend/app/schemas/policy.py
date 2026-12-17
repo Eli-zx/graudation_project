@@ -117,3 +117,21 @@ class PolicyOut(BaseModel):
     created_by: int
     created_at: str
     updated_at: str
+
+
+class PolicyListItemOut(BaseModel):
+    id: int
+    policy_number: str
+    product_id: int
+    product_name: str
+    policyholder_name: str
+    insured_name: str
+    effective_date: str
+    expiry_date: str
+    archive_count: int
+    archived_count: int
+    created_by: int
+    created_by_name: str | None
+    created_at: str
+    updated_at: str
+    remark: str | None

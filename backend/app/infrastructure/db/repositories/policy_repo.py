@@ -4,13 +4,25 @@ from __future__ import annotations
 
 from datetime import date
 
-from sqlalchemy import select
+from sqlalchemy import ColumnElement, case, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.orm import aliased
 
-from app.domain.entities import Policy
+from app.domain.entities import Page, Policy, PolicyListRow
+from app.domain.enums import ArchiveStatus
 from app.domain.errors import DomainError, ErrorCode
 from app.infrastructure.db.base import utcnow
+from app.infrastructure.db.models import ContractArchive as ArchiveModel
+from app.infrastructure.db.models import Customer as CustomerModel
+from app.infrastructure.db.models import InsuranceProduct as ProductModel
 from app.infrastructure.db.models import Policy as PolicyModel
+from app.infrastructure.db.models import User as UserModel
+
+_LIKE_ESCAPE = "\\"
+
+
+def _escape_like(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
 
 
 def _to_entity(row: PolicyModel) -> Policy:
@@ -86,3 +98,86 @@ class SqlAlchemyPolicyRepository:
         row.updated_at = utcnow()
         await self._session.flush()
         return _to_entity(row)
+
+    async def list_paged(
+        self,
+        *,
+        policy_number: str | None,
+        product_id: int | None,
+        created_by: int | None,
+        page: int,
+        page_size: int,
+    ) -> Page[PolicyListRow]:
+        """保单台账分页查询：按保单编号模糊、险种、登记人筛选，按创建时间倒序。"""
+        conditions: list[ColumnElement[bool]] = []
+        if policy_number:
+            conditions.append(
+                PolicyModel.policy_number.like(
+                    f"%{_escape_like(policy_number)}%", escape=_LIKE_ESCAPE
+                )
+            )
+        if product_id is not None:
+            conditions.append(PolicyModel.product_id == product_id)
+        if created_by is not None:
+            conditions.append(PolicyModel.created_by == created_by)
+
+        total = int(
+            await self._session.scalar(
+                select(func.count()).select_from(PolicyModel).where(*conditions)
+            )
+            or 0
+        )
+        holder = aliased(CustomerModel)
+        insured = aliased(CustomerModel)
+        creator = aliased(UserModel)
+        archive_stats = (
+            select(
+                ArchiveModel.policy_id.label("policy_id"),
+                func.count().label("archive_count"),
+                func.coalesce(
+                    func.sum(
+                        case(
+                            (ArchiveModel.status == ArchiveStatus.ARCHIVED.value, 1),
+                            else_=0,
+                        )
+                    ),
+                    0,
+                ).label("archived_count"),
+            )
+            .group_by(ArchiveModel.policy_id)
+            .subquery()
+        )
+        stmt = (
+            select(
+                PolicyModel,
+                ProductModel.name,
+                holder.name,
+                insured.name,
+                creator.real_name,
+                func.coalesce(archive_stats.c.archive_count, 0),
+                func.coalesce(archive_stats.c.archived_count, 0),
+            )
+            .join(ProductModel, ProductModel.id == PolicyModel.product_id)
+            .join(holder, holder.id == PolicyModel.policyholder_id)
+            .join(insured, insured.id == PolicyModel.insured_id)
+            .outerjoin(creator, creator.id == PolicyModel.created_by)
+            .outerjoin(archive_stats, archive_stats.c.policy_id == PolicyModel.id)
+            .where(*conditions)
+            .order_by(PolicyModel.created_at.desc(), PolicyModel.id.desc())
+            .limit(page_size)
+            .offset((page - 1) * page_size)
+        )
+        rows = (await self._session.execute(stmt)).all()
+        items = tuple(
+            PolicyListRow(
+                policy=_to_entity(row[0]),
+                product_name=str(row[1]),
+                policyholder_name=str(row[2]),
+                insured_name=str(row[3]),
+                created_by_name=str(row[4]) if row[4] is not None else None,
+                archive_count=int(row[5]),
+                archived_count=int(row[6]),
+            )
+            for row in rows
+        )
+        return Page(items=items, total=total, page=page, page_size=page_size)

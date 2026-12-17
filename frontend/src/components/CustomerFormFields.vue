@@ -205,7 +205,7 @@ function handleModeChange(value) {
 .section-title {
   font-size: 14px;
   font-weight: 600;
-  color: #303133;
+  color: var(--text);
   margin-bottom: 10px;
 }
 .mode-switch {
